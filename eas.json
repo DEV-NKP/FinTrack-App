@@ -1,8 +1,38 @@
 {
-  "cli": { "version": ">= 12.0.0" },
+  "cli": { "version": ">= 12.0.0", "appVersionSource": "local" },
   "build": {
-    "development": { "developmentClient": true, "distribution": "internal", "android": { "buildType": "apk" } },
-    "preview": { "distribution": "internal", "android": { "buildType": "apk" } },
-    "production": { "android": { "buildType": "app-bundle" } }
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "android": { "buildType": "apk" },
+      "env": {
+        "EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID": "817349664647-91lpkvl6jbiq4m4kblkuofld6jeieq9c.apps.googleusercontent.com",
+        "EXPO_PUBLIC_ACCESS_MODE": "full"
+      }
+    },
+    "preview": {
+      "distribution": "internal",
+      "android": { "buildType": "apk" },
+      "env": {
+        "EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID": "817349664647-91lpkvl6jbiq4m4kblkuofld6jeieq9c.apps.googleusercontent.com",
+        "EXPO_PUBLIC_ACCESS_MODE": "full"
+      }
+    },
+    "production-apk": {
+      "developmentClient": false,
+      "distribution": "internal",
+      "android": { "buildType": "apk" },
+      "env": {
+        "EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID": "817349664647-91lpkvl6jbiq4m4kblkuofld6jeieq9c.apps.googleusercontent.com",
+        "EXPO_PUBLIC_ACCESS_MODE": "full"
+      }
+    },
+    "production": {
+      "android": { "buildType": "app-bundle" },
+      "env": {
+        "EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID": "817349664647-91lpkvl6jbiq4m4kblkuofld6jeieq9c.apps.googleusercontent.com",
+        "EXPO_PUBLIC_ACCESS_MODE": "full"
+      }
+    }
   }
 }
