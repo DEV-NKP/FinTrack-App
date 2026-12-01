@@ -1,0 +1,24 @@
+export type AccessMode = 'full' | 'picker';
+
+export const CONFIG = {
+  appName: 'FinTrack',
+  accessMode: (process.env.EXPO_PUBLIC_ACCESS_MODE ?? 'full') as AccessMode,
+  google: {
+    androidClientId: process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID ?? '',
+    iosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID ?? '',
+  },
+  template: { name: 'FinanceTrackerPro', version: '1.1.0' },
+  api: {
+    sheets: 'https://sheets.googleapis.com/v4/spreadsheets',
+    drive: 'https://www.googleapis.com/drive/v3',
+    upload: 'https://www.googleapis.com/upload/drive/v3/files',
+    userinfo: 'https://openidconnect.googleapis.com/v1/userinfo',
+  },
+} as const;
+
+export const SCOPES: string[] =
+  CONFIG.accessMode === 'full'
+    ? ['openid', 'email', 'profile',
+       'https://www.googleapis.com/auth/drive.file',
+       'https://www.googleapis.com/auth/spreadsheets']
+    : ['openid', 'email', 'profile', 'https://www.googleapis.com/auth/drive.file'];

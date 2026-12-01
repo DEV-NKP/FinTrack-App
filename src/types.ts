@@ -1,0 +1,40 @@
+export type TxType = 'Income' | 'Expense' | 'Transfer' | 'Investment';
+export type Frequency = 'Weekly' | 'Monthly' | 'Quarterly' | 'Half-yearly' | 'Yearly';
+export type InterestMethod = 'Simple' | 'Compound' | 'DPS';
+
+/** Every entity carries `row`: its 1-based row number in the Google Sheet (its identity for edits). */
+export interface Transaction {
+  row: number;
+  id: string;            // Entry ID (column L); assigned by the app, stable across edits
+  date: string;          // ISO yyyy-mm-dd
+  type: TxType;
+  account: string;
+  toAccount: string;     // transfers only
+  category: string;      // '' = auto-categorise from keywords
+  amount: number;
+  payment: string;
+  note: string;
+  finalCategory?: string; // read-only (sheet formula, column I)
+  check?: string;         // read-only (sheet formula, column K)
+}
+export type NewTransaction = Omit<Transaction, 'row' | 'finalCategory' | 'check'>;
+
+export interface CategoryDef { row: number; name: string; type: 'Expense' | 'Income'; budget: number }
+export interface AccountDef { row: number; name: string; type: 'Cash' | 'Bank' | 'Mobile Wallet'; opening: number }
+export interface PaymentMethod { row: number; name: string }
+export interface KeywordRule { row: number; keyword: string; category: string }
+export interface Investment {
+  row: number; type: 'DPS' | 'FDR' | 'Sanchayapatra' | 'Other'; name: string; amount: number;
+  tenureMonths: number; rate: number; start: string; method: InterestMethod;
+  status: 'Active' | 'Closed'; taxRate: number;
+}
+export interface Goal { row: number; name: string; target: number; saved: number; targetDate: string; monthlyPlan: number }
+export interface Loan { row: number; name: string; lender: string; principal: number; rate: number; tenureMonths: number; start: string }
+export interface RecurringItem {
+  row: number; name: string; type: 'Income' | 'Expense' | 'Investment'; amount: number;
+  frequency: Frequency; cycleDate: string; account: string; category: string;
+}
+export interface SheetConfig {
+  warnThreshold: number; efMonths: number; saveRate: number;
+  investAlertDays: number; dueAlertDays: number; reconcileTolerance: number;
+}

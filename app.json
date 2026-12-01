@@ -1,0 +1,40 @@
+{
+  "expo": {
+    "name": "FinTrack",
+    "slug": "fintrack",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "scheme": "fintrack",
+    "ios": {
+      "bundleIdentifier": "com.niloypaul.fintrack",
+      "supportsTablet": false
+    },
+    "android": {
+      "package": "com.niloypaul.fintrack"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Unlock FinTrack with Face ID"
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": false
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "0d2381de-b84b-4db1-a4ae-c482c3f3f802"
+      }
+    }
+  }
+}
