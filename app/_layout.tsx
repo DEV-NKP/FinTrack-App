@@ -19,6 +19,9 @@ import { ToastProvider } from '@/ui/toast';
 import { SessionExpired } from '@/ui/SessionExpired';
 import { ErrorBoundary } from '@/ui/ErrorBoundary';
 import { usePrefs } from '@/state/prefs';
+import * as SplashScreen from 'expo-splash-screen';
+import { useHydrated } from '@/state/hydrated';
+SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1 } } });
 
@@ -51,6 +54,9 @@ function Shell() {
 }
 
 export default function RootLayout() {
+  const ready = useHydrated();
+  useEffect(() => { if (ready) void SplashScreen.hideAsync(); }, [ready]);
+  if (!ready) return null;
   return (
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
