@@ -13,5 +13,5 @@ export async function wipeLocalAndSignOut(): Promise<void> {
   await signOut().catch(() => undefined);
   await clearQueue();
   useAlerts.getState().clear(); usePrefs.getState().reset(); useSession.getState().disconnect();
-  await AsyncStorage.removeMany([CACHE_KEY, 'fintrack.lastSheet.v1', 'fintrack.prefs.v1', 'fintrack.alerts.v1', 'fintrack.session.v1']);
+await AsyncStorage.multiRemove([CACHE_KEY, 'fintrack.lastSheet.v1', 'fintrack.prefs.v1', 'fintrack.alerts.v1', 'fintrack.session.v1']);
 }
