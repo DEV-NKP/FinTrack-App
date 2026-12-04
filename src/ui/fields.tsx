@@ -4,6 +4,7 @@ import { Platform, Pressable, Switch, TextInput, View, KeyboardTypeOptions } fro
 import { fmtDate } from '@/lib/format';
 import { radius, space } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
+import { Icon } from './Icon';
 import { Button, Chip, Divider, T } from './primitives';
 import { Sheet } from './sheet';
 
@@ -44,14 +45,14 @@ export function SelectField({ label, value, options, onChange, allowEmpty, place
   return (
     <Field label={label} error={error}>
       <Pressable accessibilityRole="button" accessibilityLabel={`${label}: ${value || 'none'}`} onPress={() => setOpen(true)} style={[box(c, !!error), { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }]}>
-        <T color={value ? c.text : c.textMuted}>{value || placeholder || 'Select'}</T><T muted>▾</T>
+        <T color={value ? c.text : c.textMuted}>{value || placeholder || 'Select'}</T><Icon name="chevron-down" size={20} color={c.textMuted} />
       </Pressable>
       <Sheet visible={open} onClose={() => setOpen(false)} title={label}>
         {allowEmpty !== undefined ? <><Pressable onPress={() => { onChange(''); setOpen(false); }} style={{ paddingVertical: 14 }}><T color={c.textMuted}>{allowEmpty || 'None'}</T></Pressable><Divider /></> : null}
         {options.map((o) => (
           <View key={o}>
             <Pressable accessibilityRole="button" onPress={() => { onChange(o); setOpen(false); }} style={{ paddingVertical: 14, flexDirection: 'row', justifyContent: 'space-between' }}>
-              <T v={o === value ? 'headline' : 'body'} color={o === value ? c.primary : c.text}>{o}</T>{o === value ? <T color={c.primary}>✓</T> : null}
+              <T v={o === value ? 'headline' : 'body'} color={o === value ? c.primary : c.text}>{o}</T>{o === value ? <Icon name="check" size={20} color={c.primary} /> : null}
             </Pressable><Divider />
           </View>
         ))}
@@ -69,7 +70,7 @@ export function DateField({ label, value, onChange, error, optional }: { label: 
     <Field label={label} error={error}>
       <Pressable accessibilityRole="button" onPress={() => setOpen(true)} style={[box(c, !!error), { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}>
         <T color={value ? c.text : c.textMuted}>{value ? fmtDate(value) : 'Pick a date'}</T>
-        {optional && value ? <Pressable onPress={() => onChange('')} hitSlop={12}><T muted>✕</T></Pressable> : <T muted>📅</T>}
+        {optional && value ? <Pressable accessibilityLabel="Clear date" onPress={() => onChange('')} hitSlop={12}><Icon name="close-circle" size={20} color={c.textMuted} /></Pressable> : <Icon name="calendar-month-outline" size={22} color={c.textMuted} />}
       </Pressable>
       {open && Platform.OS === 'android' ? <DateTimePicker value={date} mode="date" onChange={(e, d) => { setOpen(false); if (e.type === 'set') pick(d); }} /> : null}
       {Platform.OS === 'ios' ? (
@@ -96,12 +97,12 @@ export function Segmented<T extends string>({ options, value, onChange, colors }
   );
 }
 
-export function ChipPicker({ label, value, options, onChange, allowNone }: { label: string; value: string; options: string[]; onChange: (v: string) => void; allowNone?: boolean }) {
+export function ChipPicker({ label, value, options, onChange, allowNone, iconFor }: { label: string; value: string; options: string[]; onChange: (v: string) => void; allowNone?: boolean; iconFor?: (o: string) => string }) {
   return (
     <Field label={label}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {allowNone ? <Chip label="Auto" selected={!value} onPress={() => onChange('')} /> : null}
-        {options.map((o) => <Chip key={o} label={o} selected={o === value} onPress={() => onChange(o)} />)}
+        {options.map((o) => <Chip key={o} label={o} icon={iconFor?.(o)} selected={o === value} onPress={() => onChange(o)} />)}
       </View>
     </Field>
   );

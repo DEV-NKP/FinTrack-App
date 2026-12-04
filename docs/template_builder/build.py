@@ -79,18 +79,18 @@ header(s, 4, 1, ["Category", "Type", "Monthly Budget (৳)"])
 exp_cats = [("Food & Groceries", 15000), ("Dining Out", 6000), ("Transport", 5000), ("Housing / Rent", 22000),
             ("Utilities", 5000), ("Mobile & Data", 1500), ("Health", 3000), ("Education", 3000),
             ("Shopping", 6000), ("Entertainment", 3000), ("Subscriptions", 1500), ("Loan EMI", 12500),
-            ("Insurance", 2500), ("Personal Care", 1500), ("Family & Gifts", 4000),
+            ("Insurance", 2500), ("Personal Care", 1500), ("Family & Gifts", 4000), ("Kids & School", 5000), ("Pets", 1500), ("Home & Maintenance", 2500), ("Fuel & Vehicle", 4000),
             ("Donation / Zakat", 2000), ("Travel", 5000), ("Commute (Regular)", 3500), ("Bank Charges & Fees", 700), ("Miscellaneous", 2000), ("Uncategorized", 0)]
-inc_cats = ["Salary", "Freelance", "Business", "Bonus", "Investment Returns", "Gift Received", "Other Income"]
+inc_cats = ["Salary", "Freelance", "Business", "Bonus", "Pocket Money", "Pension", "Rental Income", "Investment Returns", "Gift Received", "Other Income"]
 r = 5
 for n_, b in exp_cats:
     s.cell(r, 1, n_); s.cell(r, 2, "Expense"); s.cell(r, 3, b); r += 1
 for n_ in inc_cats:
     s.cell(r, 1, n_); s.cell(r, 2, "Income"); r += 1
-style_range(s, "A5:C39", INPUT, fl=INFILL)
-for row in s["C5:C39"]:
+style_range(s, "A5:C64", INPUT, fl=INFILL)
+for row in s["C5:C64"]:
     row[0].number_format = BDT
-dv = DataValidation(type="list", formula1='"Expense,Income"', allow_blank=True); s.add_data_validation(dv); dv.add("B5:B39")
+dv = DataValidation(type="list", formula1='"Expense,Income"', allow_blank=True); s.add_data_validation(dv); dv.add("B5:B64")
 
 header(s, 4, 5, ["Account", "Type", "Opening Balance (৳)"])
 accts = [("Cash", "Cash", 5000), ("bKash", "Mobile Wallet", 3000), ("Nagad", "Mobile Wallet", 1500),
@@ -110,7 +110,7 @@ style_range(s, "I5:I16", INPUT, fl=INFILL)
 header(s, 4, 11, ["Keyword (in Note)", "Auto-Category"])
 kws = [("shwapno", "Food & Groceries"), ("agora", "Food & Groceries"), ("grocer", "Food & Groceries"), ("bazar", "Food & Groceries"),
        ("foodpanda", "Dining Out"), ("restaurant", "Dining Out"), ("kfc", "Dining Out"), ("cafe", "Dining Out"), ("pizza", "Dining Out"),
-       ("uber", "Transport"), ("pathao", "Transport"), ("cng", "Transport"), ("fuel", "Transport"), ("octane", "Transport"), ("bus fare", "Transport"),
+       ("uber", "Transport"), ("pathao", "Transport"), ("cng", "Transport"), ("fuel", "Fuel & Vehicle"), ("octane", "Fuel & Vehicle"), ("petrol", "Fuel & Vehicle"), ("diesel", "Fuel & Vehicle"), ("parking", "Fuel & Vehicle"), ("car wash", "Fuel & Vehicle"), ("toll", "Fuel & Vehicle"), ("school fee", "Kids & School"), ("toy", "Kids & School"), ("uniform", "Kids & School"), ("vet", "Pets"), ("pet food", "Pets"), ("plumber", "Home & Maintenance"), ("electrician", "Home & Maintenance"), ("repair", "Home & Maintenance"), ("pocket money", "Pocket Money"), ("allowance", "Pocket Money"), ("pension", "Pension"), ("rent received", "Rental Income"), ("bus fare", "Transport"),
        ("house rent", "Housing / Rent"), ("flat rent", "Housing / Rent"),
        ("desco", "Utilities"), ("dpdc", "Utilities"), ("electricity", "Utilities"), ("gas bill", "Utilities"), ("wasa", "Utilities"),
        ("wifi", "Utilities"), ("internet", "Utilities"),
@@ -249,7 +249,7 @@ for i, row in enumerate(tx):
 for rng, formula, f_ in [("B2:B%d" % LAST, '=Settings!$E$5:$E$16', None)]:
     pass
 dvs = [("B", '"Income,Expense,Transfer,Investment"'), ("C", "=Settings!$E$5:$E$16"), ("D", "=Settings!$E$5:$E$16"),
-       ("E", "=Settings!$A$5:$A$39"), ("G", "=Settings!$I$5:$I$16")]
+       ("E", "=Settings!$A$5:$A$64"), ("G", "=Settings!$I$5:$I$16")]
 for col, f_ in dvs:
     d = DataValidation(type="list", formula1=f_, allow_blank=True)
     d.error = "Pick a value from the dropdown (edit lists in Settings)."; d.errorTitle = "Invalid entry"
@@ -316,7 +316,7 @@ title(b, "Budget vs Actual – selected month",
       "Month/year are chosen on the Dashboard. Budgets are set in Settings. Status turns Warning at the threshold and EXCEEDED over budget.")
 b["A3"] = '="Showing: "&TEXT(selStart,"mmmm yyyy")'; b["A3"].font = ft(True, TEAL, 11)
 header(b, 4, 1, ["Category", "Monthly Budget", "Spent (month)", "Remaining", "% Used", "Status", "Spent (year to date)", "Avg / month (YTD)", "rank helper"])
-for i in range(35):
+for i in range(60):
     r = 5 + i; sr = 5 + i
     b[f"A{r}"] = f'=IF(Settings!B{sr}="Expense",Settings!A{sr},"")'
     b[f"B{r}"] = f'=IF(A{r}="","",Settings!C{sr})'
@@ -332,21 +332,21 @@ for i in range(35):
         b[f"{col}{r}"].number_format = BDT
     b[f"E{r}"].number_format = '0%'
     b[f"I{r}"].number_format = '0.000000'
-style_range(b, "A5:I39", BLACK)
-b["A40"] = "TOTAL"
+style_range(b, "A5:I64", BLACK)
+b["A65"] = "TOTAL"
 for col in "BCDGH":
-    b[f"{col}40"] = f"=SUM({col}5:{col}39)"; b[f"{col}40"].number_format = BDT
-b["E40"] = '=IF(B40=0,"",C40/B40)'; b["E40"].number_format = '0%'
-b["F40"] = '=IF(B40=0,"",IF(C40>B40,"EXCEEDED",IF(C40>=B40*cfgWarn,"Warning","OK")))'
-style_range(b, "A40:I40", ft(True), fl=LIGHT)
+    b[f"{col}65"] = f"=SUM({col}5:{col}64)"; b[f"{col}65"].number_format = BDT
+b["E65"] = '=IF(B65=0,"",C65/B65)'; b["E65"].number_format = '0%'
+b["F65"] = '=IF(B65=0,"",IF(C65>B65,"EXCEEDED",IF(C65>=B65*cfgWarn,"Warning","OK")))'
+style_range(b, "A65:I65", ft(True), fl=LIGHT)
 for col in "BCDGH":
-    b[f"{col}40"].number_format = BDT
-b["E40"].number_format = '0%'
-b.conditional_formatting.add("F5:F40", FormulaRule(formula=['$F5="EXCEEDED"'], fill=fill("F8CBAD"), font=Font(name=FN, bold=True, color="C00000")))
-b.conditional_formatting.add("F5:F40", FormulaRule(formula=['$F5="Warning"'], fill=fill("FFE699")))
-b.conditional_formatting.add("F5:F40", FormulaRule(formula=['$F5="OK"'], fill=fill("C6E0B4")))
-b.conditional_formatting.add("F5:F40", FormulaRule(formula=['$F5="No budget set"'], fill=fill("FFE699")))
-b.conditional_formatting.add("E5:E39", FormulaRule(formula=['AND(ISNUMBER($E5),$E5>1)'], font=Font(name=FN, bold=True, color="C00000")))
+    b[f"{col}65"].number_format = BDT
+b["E65"].number_format = '0%'
+b.conditional_formatting.add("F5:F65", FormulaRule(formula=['$F5="EXCEEDED"'], fill=fill("F8CBAD"), font=Font(name=FN, bold=True, color="C00000")))
+b.conditional_formatting.add("F5:F65", FormulaRule(formula=['$F5="Warning"'], fill=fill("FFE699")))
+b.conditional_formatting.add("F5:F65", FormulaRule(formula=['$F5="OK"'], fill=fill("C6E0B4")))
+b.conditional_formatting.add("F5:F65", FormulaRule(formula=['$F5="No budget set"'], fill=fill("FFE699")))
+b.conditional_formatting.add("E5:E64", FormulaRule(formula=['AND(ISNUMBER($E5),$E5>1)'], font=Font(name=FN, bold=True, color="C00000")))
 b.column_dimensions["I"].hidden = True
 widths(b, {"A": 22, "B": 15, "C": 15, "D": 15, "E": 10, "F": 15, "G": 18, "H": 17, "I": 10})
 b.freeze_panes = "B5"
@@ -393,7 +393,7 @@ sm["A12"] = "Expense by category and month"; sm["A12"].font = ft(True, NAVY, 11)
 header(sm, 13, 1, ["Category"] + [""] * 12 + ["Year Total", "Avg / month"])
 for c in mcols:
     sm[f"{c}13"] = f"={c}4"; sm[f"{c}13"].number_format = "mmm"
-for i in range(35):
+for i in range(60):
     r = 14 + i
     sm[f"A{r}"] = f"=Budget!A{5+i}"
     for c in mcols:
@@ -401,8 +401,8 @@ for i in range(35):
         sm[f"{c}{r}"].number_format = BDT
     sm[f"N{r}"] = f'=IF($A{r}="","",SUM(B{r}:M{r}))'; sm[f"N{r}"].number_format = BDT
     sm[f"O{r}"] = f'=IF($A{r}="","",N{r}/IF(selYear=YEAR(TODAY()),MONTH(TODAY()),12))'; sm[f"O{r}"].number_format = BDT
-style_range(sm, "A14:O48", BLACK)
-sm.conditional_formatting.add("B14:M48", FormulaRule(formula=['AND(ISNUMBER(B14),B14>0)'], fill=fill("FDE9D9")))
+style_range(sm, "A14:O73", BLACK)
+sm.conditional_formatting.add("B14:M73", FormulaRule(formula=['AND(ISNUMBER(B14),B14>0)'], fill=fill("FDE9D9")))
 widths(sm, {"A": 32, **{c: 11 for c in mcols}, "N": 14, "O": 13})
 sm.freeze_panes = "B5"
 
@@ -645,7 +645,7 @@ for r in range(9, 39):
     rc[f"C{r}"].number_format = BDT; rc[f"E{r}"].number_format = DATE; rc[f"I{r}"].number_format = DATE
     rc[f"J{r}"].number_format = "0"; rc[f"L{r}"].number_format = BDT
 for col, f_ in [("B", '"Income,Expense,Investment"'), ("D", '"Weekly,Monthly,Quarterly,Half-yearly,Yearly"'),
-                ("F", "=Settings!$E$5:$E$16"), ("G", "=Settings!$A$5:$A$39")]:
+                ("F", "=Settings!$E$5:$E$16"), ("G", "=Settings!$A$5:$A$64")]:
     d = DataValidation(type="list", formula1=f_, allow_blank=True); rc.add_data_validation(d); d.add(f"{col}9:{col}38")
 rc.conditional_formatting.add("K9:K38", FormulaRule(formula=['OR($K9="Due today",$K9="Due soon")'], fill=fill("FFE699"), font=Font(name=FN, bold=True, color="9C5700")))
 widths(rc, {"A": 26, "B": 12, "C": 14, "D": 13, "E": 13, "F": 18, "G": 18, "H": 10, "I": 13, "J": 11, "K": 12, "L": 16})
@@ -708,8 +708,8 @@ d.conditional_formatting.add("H6", FormulaRule(formula=['$H$6>=cfgSaveRate'], fo
 d.conditional_formatting.add("H6", FormulaRule(formula=['$H$6<cfgSaveRate'], font=Font(name=FN, bold=True, size=16, color="C0504D")))
 
 d["B9"] = "Alerts"; d["B9"].font = ft(True, NAVY, 12)
-alerts = [("B", "C", "Budgets exceeded", '=COUNTIF(Budget!F5:F39,"EXCEEDED")'),
-          ("D", "E", "Near budget limit", '=COUNTIF(Budget!F5:F39,"Warning")'),
+alerts = [("B", "C", "Budgets exceeded", '=COUNTIF(Budget!F5:F64,"EXCEEDED")'),
+          ("D", "E", "Near budget limit", '=COUNTIF(Budget!F5:F64,"Warning")'),
           ("F", "G", "Investments maturing / matured", '=COUNTIF(Investments!S14:S33,"Maturing soon")+COUNTIF(Investments!S14:S33,"Matured")'),
           ("H", "I", "Bills & EMIs due soon", '=COUNTIF(Recurring!K9:K38,"Due*")+COUNTIF(Loans!P9:P18,"EMI due*")'),
           ("J", "K", "Accounts not matching", '=COUNTIF(Accounts!L5:L16,"MISMATCH")'),
@@ -767,8 +767,8 @@ for k in range(1, 9):
     r = TR + k - 1
     d[f"B{r}"] = k
     d.merge_cells(f"C{r}:D{r}")
-    d[f"C{r}"] = f'=IFERROR(INDEX(Budget!$A$5:$A$39,MATCH(LARGE(Budget!$I$5:$I$39,$B{r}),Budget!$I$5:$I$39,0)),"")'
-    d[f"E{r}"] = f'=IFERROR(INDEX(Budget!$C$5:$C$39,MATCH(LARGE(Budget!$I$5:$I$39,$B{r}),Budget!$I$5:$I$39,0)),0)'
+    d[f"C{r}"] = f'=IFERROR(INDEX(Budget!$A$5:$A$64,MATCH(LARGE(Budget!$I$5:$I$64,$B{r}),Budget!$I$5:$I$64,0)),"")'
+    d[f"E{r}"] = f'=IFERROR(INDEX(Budget!$C$5:$C$64,MATCH(LARGE(Budget!$I$5:$I$64,$B{r}),Budget!$I$5:$I$64,0)),0)'
     d[f"F{r}"] = f'=IF($D$6=0,0,E{r}/$D$6)'
 r = TR + 8
 d[f"B{r}"] = ""; d.merge_cells(f"C{r}:D{r}"); d[f"C{r}"] = "Others"; d[f"E{r}"] = f"=MAX(0,$D$6-SUM(E{TR}:E{r-1}))"; d[f"F{r}"] = f"=IF($D$6=0,0,E{r}/$D$6)"
@@ -880,7 +880,7 @@ t.auto_filter.ref = f"A1:L{LAST}"
 ap = wb.create_sheet("_App")
 ap.sheet_properties.tabColor = "7F7F7F"
 header(ap, 1, 1, ["Key", "Value"], color="7F7F7F")
-for i, (k_, v_) in enumerate([("template_name", "FinanceTrackerPro"), ("template_version", "1.1.0"),
+for i, (k_, v_) in enumerate([("template_name", "FinanceTrackerPro"), ("template_version", "1.2.0"),
                               ("created_by", "Finance Tracker Pro template"),
                               ("note", "Hidden sheet used by the mobile app for version checks and synced app settings. Safe to leave alone.")]):
     ap.cell(2 + i, 1, k_); ap.cell(2 + i, 2, v_)

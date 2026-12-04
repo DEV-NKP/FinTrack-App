@@ -1,6 +1,8 @@
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import * as ScreenCapture from 'expo-screen-capture';
 import { useEffect } from 'react';
+import '@/services/backgroundAlerts';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { LockGate } from '@/hooks/useAppLock';
@@ -8,21 +10,36 @@ import { autoFlush, initQueue } from '@/services/sync/offlineQueue';
 import { getRepo } from '@/state/data';
 import { useSession } from '@/state/session';
 import { useTheme } from '@/theme/useTheme';
+import { useDerived } from '@/state/derived';
+import { useAlerts } from '@/state/alerts';
+import { useFormatPrefs } from '@/state/prefs';
+import { runAlerts } from '@/services/alertRunner';
+import { setBackgroundAlerts } from '@/services/backgroundAlerts';
 import { ToastProvider } from '@/ui/toast';
+import { SessionExpired } from '@/ui/SessionExpired';
+import { ErrorBoundary } from '@/ui/ErrorBoundary';
+import { usePrefs } from '@/state/prefs';
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1 } } });
 
 function Shell() {
   const { c, dark } = useTheme();
   const id = useSession((s) => s.spreadsheetId);
-  const segments = useSegments(); const router = useRouter();
+  const segments = useSegments(); const router = useRouter(); const onboarded = usePrefs((p) => p.onboarded); const privacyScreen = usePrefs((p) => p.privacyScreen);
+  const { d } = useDerived(); const fmtPrefs = useFormatPrefs(); const alertsOn = useAlerts((a) => a.enabled);
   useEffect(() => { void initQueue(); }, []);
+  useEffect(() => { void setBackgroundAlerts(alertsOn); }, [alertsOn]);
+  // Privacy screen: hides the app in the recent-apps list and blocks screenshots/screen recording.
+  useEffect(() => { (privacyScreen ? ScreenCapture.preventScreenCaptureAsync() : ScreenCapture.allowScreenCaptureAsync()).catch(() => undefined); }, [privacyScreen]);
+  // Evaluate alert rules whenever fresh data arrives (debounced); failures must never crash the app.
+  useEffect(() => { if (!d || !alertsOn) return; const t = setTimeout(() => { runAlerts(d, fmtPrefs).catch(() => undefined); }, 1500); return () => clearTimeout(t); }, [d?.data, alertsOn]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!id) return; return autoFlush(getRepo(id)); }, [id]);
   useEffect(() => {
-    const onConnect = segments[0] === 'connect';
+    const first = segments[0] as string | undefined; const onConnect = first === 'connect';
     if (!id && !onConnect) router.replace('/connect');
-    else if (id && onConnect) router.replace('/');
-  }, [id, segments, router]);
+    else if (id && onConnect) router.replace(onboarded ? '/' : ('/welcome' as never));
+    else if (id && !onboarded && first !== 'welcome') router.replace('/welcome' as never);
+  }, [id, onboarded, segments, router]);
   return (
     <>
       <StatusBar style={dark ? 'light' : 'dark'} />
@@ -37,7 +54,7 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
-        <ToastProvider><LockGate><Shell /></LockGate></ToastProvider>
+        <ToastProvider><ErrorBoundary><LockGate><Shell /><SessionExpired /></LockGate></ErrorBoundary></ToastProvider>
       </QueryClientProvider>
     </SafeAreaProvider>
   );

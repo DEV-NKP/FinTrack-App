@@ -1,0 +1,33 @@
+# What changed in this release (your 14 requests, mapped)
+
+| # | Request | What was done |
+|---|---|---|
+| 1 | Reuse existing Sheet after logout | New sign-in flow: **Continue with Google** remembers the last Sheet per account, otherwise searches your Drive for matching Sheets (tagged on creation), asks you to choose if several, and only offers "Create my Sheet" when none exists. Session expiry keeps your Sheet and shows a **Welcome back** screen. Sign out keeps the pointer; "Switch to a different Sheet" forgets it. |
+| 2 | Better colours | Midnight black (backgrounds) 60%, electric blue (actions) 30%, sunset orange (accents: add button, alerts, highlights) 10%. Six accent colours selectable. |
+| 3 | Same dark mode everywhere + setting | Every screen, including sign-in, uses the theme. Settings: Dark (default), Light, Auto, Black. Text size and compact spacing. |
+| 4 | Global search | Search icon on every page header plus a search bar in More. Finds features, accounts, categories, transactions, bills, goals, loans and investments. Typing "salary" or "bank charge" opens the right page. |
+| 5 | Values entered but not shown (salary) | New **Income & salary** page, **Next payday** card on Home, **Money calendar**, **Net worth**, and a **monthly money plan** on Plan (income minus bills, EMIs and savings = free to spend). |
+| 6 | More relatable categories | Added Kids & School, Pets, Home & Maintenance, Fuel & Vehicle, Pocket Money, Pension, Rental Income, Bank Charges & Fees, Commute. Every category has an icon and colour you can change; Budgets are grouped (Essentials, Lifestyle, Family & giving, Money & debt). Template v1.2 has room for 60 categories. |
+| 7 | Missing pages | Income, Calendar, Net worth, Alerts, Calculators, Money basics, Help & FAQ, About, Privacy & terms, Sync status, Setup wizard, Search. |
+| 8 | Easier menu | Five tabs (Home, Activity, Plan, Reports, More). More groups every feature by purpose. Three modes: Simple (big buttons, basics only), Standard, Advanced. |
+| 9 | Notifications and custom alerts | Alerts & reminders: build rules (balance below/above per account, budget percent, spending limit, large expense, savings rate, forgot to log, goal milestone, bills/EMIs/maturities, daily and weekly reminders). Evaluated when data syncs and about hourly in the background where Android allows; date-based reminders are scheduled on the phone. |
+| 10 | More features | Setup wizard, calendar, net worth, calculators, conflict review, rename-everywhere, delete protection, privacy screen, haptics, decimals option. |
+| 11 | About section | About page with version, features, links, legal. |
+| 12 | Website | `website/`: Home, Features, How it works, Security, FAQ, Support, About, Privacy policy, Terms, Delete your data. Same logo and theme, dark/light toggle, SEO files, ready for Google OAuth verification. |
+| 13 | Logo | One logo, generated into app icon, adaptive and monochrome icons, splash, notification icon, Play icon, feature graphic, website SVGs and favicons. |
+| 14 | Icons not emoji | All emoji and symbol glyphs replaced with a consistent icon set: category, account, payment method, transaction type and feature icons. |
+
+## Extra problems found and fixed
+- Queued offline changes disappeared from the screen after restarting offline. They are now shown on top of the saved snapshot.
+- Conflicts were detected but had no way to resolve them. New **Sync status** screen: Keep mine / Keep Sheet's.
+- Renaming an account, category or payment method orphaned old entries. You are now offered to update everywhere; deleting warns how many entries use it.
+- Expired Google sessions showed raw errors. Now a friendly screen; all API errors are translated into plain language.
+- A crash in one screen could blank the app. Added a recovery screen.
+- Hard-coded colours and a white sign-in screen. Everything is theme-driven.
+- "Preview hidden in recent apps" was overstated. It is now an explicit Privacy screen setting.
+- Today's date used UTC (wrong in the evening in Dhaka). Now local date.
+- Category capacity raised from 35 to 60 with automatic handling of older Sheets (template v1.1 still works).
+- Added account deletion path ("Delete data on this phone and sign out") required for store policies.
+
+## Still not built (honest list)
+CSV import, swipe gestures and bulk edit, automatic posting of recurring items, PDF export, Bangla text translation (digits only), Google Picker (narrow-scope) mode, in-app Sheet repair/upgrade, encrypted offline cache, money lent/borrowed (IOU) tracker. See `docs/DEVELOPER_GUIDE.md` roadmap.

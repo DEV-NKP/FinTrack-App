@@ -6,15 +6,16 @@ interface SessionState {
   spreadsheetId: string | null;
   spreadsheetUrl: string | null;
   email: string | null;
-  connect: (id: string, url: string, email?: string) => void;
+  templateVersion: string | null;
+  connect: (id: string, url: string, email?: string, version?: string) => void;
   disconnect: () => void;
 }
 /** Only non-secret pointers live here. OAuth tokens are in SecureStore; all finance data lives in the Sheet. */
 export const useSession = create<SessionState>()(persist(
   (set) => ({
-    spreadsheetId: null, spreadsheetUrl: null, email: null,
-    connect: (id, url, email) => set({ spreadsheetId: id, spreadsheetUrl: url, email: email ?? null }),
-    disconnect: () => set({ spreadsheetId: null, spreadsheetUrl: null, email: null }),
+    spreadsheetId: null, spreadsheetUrl: null, email: null, templateVersion: null,
+    connect: (id, url, email, version) => set({ spreadsheetId: id, spreadsheetUrl: url, email: email ?? null, templateVersion: version ?? null }),
+    disconnect: () => set({ spreadsheetId: null, spreadsheetUrl: null, email: null, templateVersion: null }),
   }),
   { name: 'fintrack.session.v1', storage: createJSONStorage(() => AsyncStorage) },
 ));

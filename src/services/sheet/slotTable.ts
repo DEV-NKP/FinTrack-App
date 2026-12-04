@@ -1,5 +1,5 @@
 import { TableDef } from '@/schema/sheetSchema';
-import { Cell, ConflictError, SheetsPort } from '../google/errors';
+import { Cell, ConflictError, SheetsPort, TableFullError } from '../google/errors';
 
 const colNum = (c: string): number => c.split('').reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
 const colName = (n: number): string => { let s = ''; while (n > 0) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); } return s; };
@@ -11,9 +11,7 @@ export interface Codec<T extends { row: number }> {
   encode(item: Omit<T, 'row'>): Cell[];
 }
 
-export class TableFullError extends Error {
-  constructor(tab: string) { super(`No free rows left in ${tab}.`); this.name = 'TableFullError'; }
-}
+export { TableFullError };
 
 /**
  * A fixed-capacity table inside the template (e.g. Recurring rows 9-38).

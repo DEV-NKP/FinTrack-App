@@ -1,62 +1,77 @@
-import { useState } from 'react';
-import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
+import React, { useState } from 'react';
+import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { palette, radius, space, type } from '@/theme/tokens';
+import { fmtDate } from '@/lib/format';
+import { connectByUrl, continueWithGoogle, createNewSheet, FoundSheet, Pointer, remember } from '@/services/connect';
 import { signIn, signedInEmail } from '@/services/google/auth';
-import { createSheetFromTemplate } from '@/services/google/driveTemplate';
+import { friendlyError } from '@/services/google/errors';
 import { parseSpreadsheetId } from '@/services/google/sheetsApi';
-import { DoctorIssue, validateSheet } from '@/services/sheet/repository';
+import { DoctorIssue } from '@/services/sheet/repository';
 import { useSession } from '@/state/session';
+import { radius, space } from '@/theme/tokens';
+import { useTheme } from '@/theme/useTheme';
+import { IconBadge, Icon } from '@/ui/Icon';
+import { Logo } from '@/ui/Logo';
+import { Banner, Button, Card, Divider, Row, T } from '@/ui/primitives';
 
-// MINIMAL FUNCTIONAL SCREEN - Phase 1 redesigns it (onboarding carousel, Sheet Doctor repair UI, animations).
+type Stage = 'start' | 'choose' | 'none';
+const POINTS: [string, string][] = [['google-spreadsheet', 'Your data lives in a Google Sheet in your own Drive'], ['lock-outline', 'No servers, no ads, no tracking'], ['wifi-off', 'Works offline and syncs when you are back']];
+
 export default function Connect() {
-  const c = palette.light;
-  const connect = useSession((s) => s.connect);
-  const [url, setUrl] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [issues, setIssues] = useState<DoctorIssue[]>([]);
+  const { c } = useTheme(); const connect = useSession((s) => s.connect);
+  const [stage, setStage] = useState<Stage>('start'); const [busy, setBusy] = useState(false); const [err, setErr] = useState<{ title: string; message: string } | null>(null);
+  const [email, setEmail] = useState<string | undefined>(); const [found, setFound] = useState<FoundSheet[]>([]); const [showUrl, setShowUrl] = useState(false); const [url, setUrl] = useState(''); const [issues, setIssues] = useState<DoctorIssue[]>([]);
 
-  const run = async (fn: () => Promise<void>) => {
-    setBusy(true); setError(null); setIssues([]);
-    try { await fn(); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
-  };
+  const finish = async (p: Pointer, who?: string) => { await remember(who ?? email, p); connect(p.id, p.url, who ?? email, p.version); };
+  const run = async (fn: () => Promise<void>) => { setBusy(true); setErr(null); setIssues([]); try { await fn(); } catch (e) { const f = friendlyError(e); if (!/cancel/i.test(f.message)) setErr({ title: f.title, message: f.message }); } finally { setBusy(false); } };
 
-  const useExisting = () => run(async () => {
-    const id = parseSpreadsheetId(url);
-    if (!id) throw new Error('That does not look like a Google Sheets link.');
-    await signIn();
-    const report = await validateSheet(id);
-    setIssues(report.issues);
-    if (!report.ok) throw new Error('This sheet does not match the Finance Tracker template.');
-    connect(id, `https://docs.google.com/spreadsheets/d/${id}/edit`, await signedInEmail());
+  const google = () => run(async () => {
+    const o = await continueWithGoogle(); setEmail(o.email);
+    if (o.kind === 'resume') return finish(o.pointer, o.email);
+    if (o.kind === 'choose') { setFound(o.sheets); setStage('choose'); return; }
+    setStage('none');
+  });
+  const create = () => run(async () => { if (!email) await signIn(); const p = await createNewSheet(); await finish(p, email ?? (await signedInEmail())); });
+  const byUrl = () => run(async () => {
+    const id = parseSpreadsheetId(url); if (!id) throw new Error('That does not look like a Google Sheets link.');
+    if (!email) { const r = await signIn(); setEmail(r.email); }
+    const { pointer, report } = await connectByUrl(id); setIssues(report.issues);
+    if (!report.ok) throw new Error('This Sheet does not match the FinTrack template, so it was not connected. Details are shown below.');
+    await finish(pointer, email ?? (await signedInEmail()));
   });
 
-  const createNew = () => run(async () => {
-    await signIn();
-    const { id, url: u } = await createSheetFromTemplate();
-    const report = await validateSheet(id);
-    setIssues(report.issues);
-    if (!report.ok) throw new Error('The new sheet did not validate. Check Drive conversion (docs/OPENCODE.md, Phase 1).');
-    connect(id, u, await signedInEmail());
-  });
-
-  const btn = { backgroundColor: c.primary, borderRadius: radius.lg, padding: space.lg, alignItems: 'center' as const };
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: c.bg, padding: space.xl, gap: space.lg }}>
-      <Text style={{ ...type.display, color: c.text }}>Your money.{'\n'}Your Google Sheet.</Text>
-      <Text style={{ ...type.body, color: c.textMuted }}>Everything is stored in a Sheet in your own Drive - no other database.</Text>
-      <Pressable onPress={createNew} disabled={busy} style={btn}><Text style={{ ...type.headline, color: c.onPrimary }}>Create a new sheet from template</Text></Pressable>
-      <Text style={{ ...type.caption, color: c.textMuted, textAlign: 'center' }}>or connect an existing sheet</Text>
-      <TextInput value={url} onChangeText={setUrl} placeholder="Paste Google Sheet URL" autoCapitalize="none" autoCorrect={false}
-        style={{ backgroundColor: c.surface, borderRadius: radius.md, padding: space.lg, borderWidth: 1, borderColor: c.border, color: c.text }} />
-      <Pressable onPress={useExisting} disabled={busy || !url} style={{ ...btn, backgroundColor: c.surfaceAlt }}>
-        <Text style={{ ...type.headline, color: c.text }}>Connect this sheet</Text>
-      </Pressable>
-      {busy && <ActivityIndicator />}
-      {error && <Text style={{ color: c.expense }}>{error}</Text>}
-      {issues.map((i, k) => <Text key={k} style={{ color: i.level === 'error' ? c.expense : c.warn }}>{i.message}</Text>)}
-      <View />
+    <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}>
+      <ScrollView contentContainerStyle={{ padding: space.xl, gap: space.lg, flexGrow: 1, justifyContent: 'center' }} keyboardShouldPersistTaps="handled">
+        <View style={{ alignItems: 'center', gap: 10, marginBottom: space.md }}><Logo size={96} /><T v="display">FinTrack</T><T muted style={{ textAlign: 'center' }}>Your money. Your Google Sheet.</T></View>
+
+        {stage === 'start' ? (<>
+          <Card style={{ gap: 12 }}>{POINTS.map(([i, t]) => <View key={t} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}><IconBadge name={i} color={c.primary} size={38} /><T style={{ flex: 1 }}>{t}</T></View>)}</Card>
+          <Button big title="Continue with Google" icon="google" onPress={() => void google()} loading={busy} />
+          <T v="caption" muted style={{ textAlign: 'center' }}>Already used FinTrack? We will find your existing Sheet. We only create a new one if none exists.</T>
+          <Pressable accessibilityRole="button" onPress={() => setShowUrl(!showUrl)} style={{ alignItems: 'center', padding: 8 }}><T color={c.primary}>{showUrl ? 'Hide Sheet link option' : 'Have a Sheet link? Connect it'}</T></Pressable>
+          {showUrl ? <Card style={{ gap: 10 }}>
+            <TextInput value={url} onChangeText={setUrl} placeholder="Paste Google Sheet link" placeholderTextColor={c.textMuted} autoCapitalize="none" autoCorrect={false} accessibilityLabel="Google Sheet link" style={{ backgroundColor: c.surfaceAlt, borderRadius: radius.md, padding: space.lg, color: c.text, fontSize: 16 }} />
+            <Button title="Connect this Sheet" variant="soft" disabled={!url.trim()} loading={busy} onPress={() => void byUrl()} />
+          </Card> : null}
+        </>) : null}
+
+        {stage === 'choose' ? (<>
+          <T v="title">We found {found.length} Sheets</T><T muted>Choose the one to continue with{email ? ` (${email})` : ''}.</T>
+          <Card style={{ paddingVertical: 2 }}>{found.map((s, i) => <View key={s.id}>{i ? <Divider /> : null}<Row title={s.name} subtitle={s.modifiedTime ? `Last changed ${fmtDate(s.modifiedTime.slice(0, 10))}` : undefined} left={<IconBadge name="google-spreadsheet" color={c.income} size={42} round={false} />} chevron onPress={() => void run(() => finish({ id: s.id, url: s.webViewLink ?? `https://docs.google.com/spreadsheets/d/${s.id}/edit`, version: s.version }))} /></View>)}</Card>
+          <Button title="Create a new Sheet instead" variant="soft" onPress={() => void create()} loading={busy} />
+        </>) : null}
+
+        {stage === 'none' ? (<>
+          <Banner tone="info" title="No FinTrack Sheet found" body={`We looked in ${email ?? 'your Google Drive'} and did not find an existing FinTrack Sheet. Create a fresh one now, or go back and use a different Google account.`} />
+          <Button big title="Create my Sheet" icon="plus-circle-outline" onPress={() => void create()} loading={busy} />
+          <Button title="Use a different account" variant="ghost" onPress={() => { setStage('start'); setEmail(undefined); setErr(null); }} />
+        </>) : null}
+
+        {err ? <Banner tone="bad" title={err.title} body={err.message} /> : null}
+        {issues.map((i, k) => <View key={k} style={{ flexDirection: 'row', gap: 8 }}><Icon name={i.level === 'error' ? 'close-circle-outline' : 'information-outline'} size={18} color={i.level === 'error' ? c.expense : c.warn} /><T v="caption" style={{ flex: 1 }}>{i.message}</T></View>)}
+        <T v="caption" muted style={{ textAlign: 'center', marginTop: space.md }}>If Google says the app is unverified, tap Advanced, then Continue. FinTrack only touches your own Sheet.</T>
+      </ScrollView>
     </SafeAreaView>
   );
 }

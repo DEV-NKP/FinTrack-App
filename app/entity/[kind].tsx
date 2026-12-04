@@ -1,31 +1,67 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { COLOR_CHOICES, ICON_CHOICES } from '@/domain/categoryMeta';
+import { RenameKind, usageCount } from '@/domain/rename';
+import { useCatStyle } from '@/features/catstyle';
 import { ENTITIES, EntityConfig, FieldDef } from '@/features/entities';
 import { todayIso } from '@/lib/dates';
-import { useFormatPrefs } from '@/state/prefs';
+import { friendlyError } from '@/services/google/errors';
 import { AppData, useRepo, useTable } from '@/state/data';
 import { useDerived } from '@/state/derived';
+import { useFormatPrefs, usePrefs } from '@/state/prefs';
+import { useTheme } from '@/theme/useTheme';
 import { DateField, NumberField, SelectField, TextField } from '@/ui/fields';
-import { Button, Card, Divider, EmptyState, Pill, Row, Screen, Skeleton, T } from '@/ui/primitives';
+import { Icon, IconBadge } from '@/ui/Icon';
+import { Banner, Button, Card, Divider, EmptyState, Pill, Row, Screen, Skeleton, T } from '@/ui/primitives';
 import { Sheet } from '@/ui/sheet';
 import { useToast } from '@/ui/toast';
-import { useQueryClient } from '@tanstack/react-query';
 
 type Vals = Record<string, unknown>;
+const RENAME_KIND: Record<string, RenameKind | undefined> = { accounts: 'account', categories: 'category', payments: 'payment' };
 
 function Form({ cfg, data, initial, row, onClose }: { cfg: EntityConfig; data: AppData; initial: Vals; row: number | null; onClose: () => void }) {
+  const { c } = useTheme(); const repo = useRepo(); const qc = useQueryClient(); const toast = useToast(); const prefs = usePrefs(); const cs = useCatStyle();
   const t = useTable(cfg.table as never) as { add: (i: never) => Promise<boolean>; update: (r: number, i: never) => Promise<boolean>; remove: (r: number) => Promise<boolean> };
-  const [v, setV] = useState<Vals>(initial); const [err, setErr] = useState<Record<string, string>>({}); const [busy, setBusy] = useState(false); const [confirm, setConfirm] = useState(false);
+  const [v, setV] = useState<Vals>(initial); const [err, setErr] = useState<Record<string, string>>({}); const [busy, setBusy] = useState(false); const [confirm, setConfirm] = useState(false); const [askRename, setAskRename] = useState(false);
+  const oldName = String(initial.name ?? ''); const rk = RENAME_KIND[cfg.kind];
+  const [icon, setIcon] = useState(cs.icon(oldName || 'x')); const [color, setColor] = useState(oldName ? cs.color(oldName) : COLOR_CHOICES[0]!);
   const set = (k: string, val: unknown) => setV((p) => ({ ...p, [k]: val }));
-  const save = async () => {
-    const e: Record<string, string> = {};
-    for (const f of cfg.fields) { const x = v[f.key]; if (f.required && (x === '' || x === undefined || ((f.kind === 'number' || f.kind === 'integer') && !(Number(x) > 0)))) e[f.key] = 'Required'; }
-    setErr(e); if (Object.keys(e).length) return;
+  const usage = rk && row ? usageCount(rk, oldName, data.transactions, data.recurring, data.keywords) : 0;
+
+  const finish = async (cascade: boolean) => {
     setBusy(true); const { row: _r, ...item } = v as Vals & { row?: number };
     const ok = row ? await t.update(row, item as never) : await t.add(item as never);
+    if (ok && cfg.kind === 'categories') {
+      const nm = String(v.name); const meta = { ...prefs.categoryMeta }; if (row && oldName && oldName !== nm) delete meta[oldName]; meta[nm] = { icon, color }; prefs.set({ categoryMeta: meta });
+    }
+    if (ok && cascade && rk && row && repo) {
+      try { const n = await repo.cascadeRename(rk, oldName, String(v.name), { transactions: data.transactions, recurring: data.recurring, keywords: data.keywords }); toast(`Updated ${n} place${n === 1 ? '' : 's'}`); await qc.invalidateQueries({ queryKey: ['data', repo.spreadsheetId] }); }
+      catch (e) { toast(friendlyError(e).message, { tone: 'error' }); }
+    }
     setBusy(false); if (ok) onClose();
   };
+  const save = () => {
+    const e: Record<string, string> = {};
+    for (const f of cfg.fields) { const x = v[f.key]; if (f.required && (x === '' || x === undefined || ((f.kind === 'number' || f.kind === 'integer') && !(Number(x) > 0)))) e[f.key] = 'Required'; }
+    if (cfg.kind === 'categories' || cfg.kind === 'accounts' || cfg.kind === 'payments') {
+      const nm = String(v.name ?? '').trim().toLowerCase(); const list = cfg.kind === 'categories' ? data.categories : cfg.kind === 'accounts' ? data.accounts : data.payments;
+      if (nm && list.some((x) => x.row !== row && x.name.trim().toLowerCase() === nm)) e.name = 'That name already exists';
+    }
+    setErr(e); if (Object.keys(e).length) return;
+    if (rk && row && usage > 0 && String(v.name) !== oldName) { setAskRename(true); return; }
+    void finish(false);
+  };
+  const remove = () => { setBusy(true); void t.remove(row!).then((ok) => { setBusy(false); if (ok) onClose(); }); };
+
+  if (askRename) return (<>
+    <Banner tone="info" title={`"${oldName}" is used ${usage} time${usage === 1 ? '' : 's'}`} body={`Do you want to change the name everywhere it appears (transactions, bills, rules) to "${String(v.name)}"?`} />
+    <Button title="Yes, update everywhere" onPress={() => void finish(true)} loading={busy} />
+    <Button title="Only rename here (old entries keep the old name)" variant="soft" onPress={() => void finish(false)} loading={busy} />
+    <Button title="Cancel" variant="ghost" onPress={() => setAskRename(false)} />
+  </>);
+
   return (<>
     {cfg.fields.map((f: FieldDef) => {
       const val = v[f.key];
@@ -35,40 +71,51 @@ function Form({ cfg, data, initial, row, onClose }: { cfg: EntityConfig; data: A
       if (f.kind === 'date') return <DateField key={f.key} label={f.label} value={String(val ?? '')} onChange={(s) => set(f.key, s)} error={err[f.key]} optional={f.optionalDate} />;
       return <SelectField key={f.key} label={f.label} value={String(val ?? '')} options={f.options!(data)} onChange={(s) => set(f.key, s)} allowEmpty={f.allowEmpty ? 'None' : undefined} error={err[f.key]} />;
     })}
-    <Button title={row ? 'Save changes' : `Add ${cfg.singular}`} onPress={() => void save()} loading={busy} />
-    {row ? (confirm ? <Button title="Tap again to confirm delete" variant="danger" onPress={() => void t.remove(row).then((ok) => ok && onClose())} /> : <Button title="Delete" variant="ghost" onPress={() => setConfirm(true)} />) : null}
+    {cfg.kind === 'categories' ? (<>
+      <T v="caption" muted>Icon</T>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>{ICON_CHOICES.map((i) => (
+        <Pressable key={i} accessibilityRole="button" accessibilityLabel={`Icon ${i}`} accessibilityState={{ selected: icon === i }} onPress={() => setIcon(i)} style={{ borderRadius: 14, borderWidth: icon === i ? 2 : 0, borderColor: color, padding: 2 }}><IconBadge name={i} color={icon === i ? color : c.textMuted} size={40} round={false} /></Pressable>))}</View>
+      <T v="caption" muted>Colour</T>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>{COLOR_CHOICES.map((col) => (
+        <Pressable key={col} accessibilityRole="button" accessibilityLabel={`Colour ${col}`} onPress={() => setColor(col)} style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: col, alignItems: 'center', justifyContent: 'center' }}>{color === col ? <Icon name="check" size={20} color="#FFFFFF" /> : null}</Pressable>))}</View>
+    </>) : null}
+    <Button title={row ? 'Save changes' : `Add ${cfg.singular}`} onPress={save} loading={busy} />
+    {row ? (confirm
+      ? <><Banner tone="warn" title="Delete this?" body={usage > 0 ? `It is used ${usage} time${usage === 1 ? '' : 's'}. Existing entries keep the old name but it will no longer be in your lists.` : 'This cannot be undone.'} /><Button title="Yes, delete" variant="danger" onPress={remove} loading={busy} /><Button title="Keep it" variant="ghost" onPress={() => setConfirm(false)} /></>
+      : <Button title="Delete" icon="trash-can-outline" variant="ghost" onPress={() => setConfirm(true)} />) : null}
   </>);
 }
 
 function Reconcile({ row, name, balance, onClose }: { row: number; name: string; balance: number; onClose: () => void }) {
-  const repo = useRepo(); const qc = useQueryClient(); const toast = useToast(); const f = useFormatPrefs();
-  const [actual, setActual] = useState(0);
+  const { c } = useTheme(); const repo = useRepo(); const qc = useQueryClient(); const toast = useToast(); const f = useFormatPrefs();
+  const [actual, setActual] = useState(0); const [busy, setBusy] = useState(false);
+  const diff = actual - balance;
   return (<>
-    <T muted>Calculated balance for {name}: {Math.round(balance).toLocaleString()} {f.currencySymbol}</T>
-    <NumberField label="Actual balance in your bank / app" value={actual} onChange={setActual} />
-    <T color={Math.abs(actual - balance) < 1 ? '#12A150' : '#E5484D'}>Difference: {Math.round(actual - balance).toLocaleString()}</T>
-    <Button title="Save reconciliation" onPress={() => { void repo!.reconcileAccount(row, actual, todayIso()).then(() => { void qc.invalidateQueries({ queryKey: ['data', repo!.spreadsheetId] }); toast('Reconciliation saved to the Accounts sheet'); onClose(); }).catch((e: Error) => toast(e.message, { tone: 'error' })); }} />
-    <T v="caption" muted>If it does not match, add the missing transaction (or an adjustment) so the Sheet agrees with reality.</T>
+    <T muted>FinTrack says {name} has <T v="headline">{Math.round(balance).toLocaleString()} {f.currencySymbol}</T>. Type what your bank or wallet app shows.</T>
+    <NumberField label="Actual balance" value={actual} onChange={setActual} />
+    <Banner tone={Math.abs(diff) < 1 ? 'good' : 'warn'} title={Math.abs(diff) < 1 ? 'They match' : `Difference: ${Math.round(diff).toLocaleString()} ${f.currencySymbol}`} body={Math.abs(diff) < 1 ? undefined : 'If something is missing, add that transaction so the Sheet agrees with reality.'} />
+    <Button title="Save reconciliation" loading={busy} onPress={() => { setBusy(true); void repo!.reconcileAccount(row, actual, todayIso()).then(() => { void qc.invalidateQueries({ queryKey: ['data', repo!.spreadsheetId] }); toast('Reconciliation saved to the Accounts sheet'); onClose(); }).catch((e: unknown) => toast(friendlyError(e).message, { tone: 'error' })).finally(() => setBusy(false)); }} />
   </>);
 }
 
 export default function EntityScreen() {
-  const { kind } = useLocalSearchParams<{ kind: string }>(); const router = useRouter(); const f = useFormatPrefs();
+  const { kind } = useLocalSearchParams<{ kind: string }>(); const router = useRouter(); const f = useFormatPrefs(); const { c } = useTheme(); const cs = useCatStyle();
   const cfg = ENTITIES[kind ?? '']; const { d, isLoading } = useDerived();
   const [edit, setEdit] = useState<{ row: number | null; vals: Vals } | null>(null); const [rec, setRec] = useState<{ row: number; name: string } | null>(null);
-  const rows = useMemo(() => (cfg && d ? cfg.rows(d, f) : []), [cfg, d, f]);
+  const rows = useMemo(() => (cfg && d ? cfg.rows(d, f, cs) : []), [cfg, d, f, cs]);
+  const tone = (k?: string) => (!k ? c.primary : k.startsWith('#') ? k : (c as Record<string, string>)[k] ?? c.primary);
   if (!cfg) return <Screen title="Not found" back={() => router.back()}><EmptyState title="Unknown section" /></Screen>;
   if (isLoading || !d) return <Screen title={cfg.title} back={() => router.back()}><Skeleton /><Skeleton /></Screen>;
   return (
-    <Screen title={cfg.title} back={() => router.back()} action={<Button title="+ Add" onPress={() => setEdit({ row: null, vals: cfg.blank() })} />}>
-      {rows.length === 0 ? <EmptyState title={`No ${cfg.singular}s yet`} body={cfg.empty} action={<Button title={`Add ${cfg.singular}`} onPress={() => setEdit({ row: null, vals: cfg.blank() })} />} /> : (
+    <Screen title={cfg.title} back={() => router.back()} action={<Button title="Add" icon="plus" onPress={() => setEdit({ row: null, vals: cfg.blank() })} />}>
+      {rows.length === 0 ? <EmptyState icon="plus-circle-outline" title={`No ${cfg.singular}s yet`} body={cfg.empty} action={<Button title={`Add ${cfg.singular}`} onPress={() => setEdit({ row: null, vals: cfg.blank() })} />} /> : (
         <Card style={{ paddingVertical: 4 }}>{rows.map((r, i) => (
           <View key={r.row}>{i ? <Divider /> : null}
-            <Row title={r.title} subtitle={r.subtitle} onPress={() => setEdit({ row: r.row, vals: { ...(r.item as Vals) } })}
+            <Row title={r.title} subtitle={r.subtitle} left={<IconBadge name={r.icon ?? 'circle-outline'} color={tone(r.color)} size={42} round={false} />} onPress={() => setEdit({ row: r.row, vals: { ...(r.item as Vals) } })}
               right={<View style={{ alignItems: 'flex-end', gap: 4 }}>{r.right ? <T v="headline">{r.right}</T> : null}{r.pill ? <Pill label={r.pill} tone={r.tone ?? 'info'} /> : null}</View>} rightSub={r.rightSub} /></View>))}</Card>)}
       <Sheet visible={!!edit} onClose={() => setEdit(null)} title={edit?.row ? `Edit ${cfg.singular}` : `New ${cfg.singular}`} tall>
         {edit ? <Form key={edit.row ?? 'new'} cfg={cfg} data={d.data} initial={edit.vals} row={edit.row} onClose={() => setEdit(null)} /> : null}
-        {edit?.row && cfg.kind === 'accounts' ? <Button title="Reconcile balance" variant="soft" onPress={() => { setRec({ row: edit.row!, name: String(edit.vals.name) }); setEdit(null); }} /> : null}
+        {edit?.row && cfg.kind === 'accounts' ? <Button title="Reconcile balance" icon="scale-balance" variant="soft" onPress={() => { setRec({ row: edit.row!, name: String(edit.vals.name) }); setEdit(null); }} /> : null}
       </Sheet>
       <Sheet visible={!!rec} onClose={() => setRec(null)} title="Reconcile">{rec ? <Reconcile row={rec.row} name={rec.name} balance={d.balances[rec.name] ?? 0} onClose={() => setRec(null)} /> : null}</Sheet>
     </Screen>

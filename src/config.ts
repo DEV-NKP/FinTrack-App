@@ -7,7 +7,9 @@ export const CONFIG = {
     androidClientId: process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID ?? '',
     iosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID ?? '',
   },
-  template: { name: 'FinanceTrackerPro', version: '1.1.0' },
+  template: { name: 'FinanceTrackerPro', version: '1.2.0' },
+  website: process.env.EXPO_PUBLIC_WEBSITE_URL ?? 'https://fintrack.example.com',
+  supportEmail: process.env.EXPO_PUBLIC_SUPPORT_EMAIL ?? 'support@fintrack.example.com',
   api: {
     sheets: 'https://sheets.googleapis.com/v4/spreadsheets',
     drive: 'https://www.googleapis.com/drive/v3',

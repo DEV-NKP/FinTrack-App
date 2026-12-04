@@ -1,12 +1,13 @@
 import * as Crypto from 'expo-crypto';
 import { CONFIG } from '@/config';
-import { ANCHORS, CELLS, TABLES, TAB, normalise } from '@/schema/sheetSchema';
+import { ANCHORS, CELLS, TAB, isOlderTemplate, normalise, tablesFor } from '@/schema/sheetSchema';
+import { buildRenameWrites, RenameKind } from '@/domain/rename';
 import { NewTransaction, SheetConfig, Transaction } from '@/types';
 import { sheetsApi } from '../google/sheetsApi';
 import * as C from './codecs';
 import { SlotTable } from './slotTable';
 
-export interface DoctorIssue { level: 'error' | 'warn'; code: string; message: string }
+export interface DoctorIssue { level: 'error' | 'warn' | 'info'; code: string; message: string }
 export interface DoctorReport { ok: boolean; issues: DoctorIssue[]; templateVersion?: string }
 
 /** "Sheet Doctor": confirms a spreadsheet matches the template the app expects before we touch it. */
@@ -29,8 +30,9 @@ export async function validateSheet(id: string): Promise<DoctorReport> {
     if (got !== expected) issues.push({ level: 'error', code: 'HEADER_MISMATCH', message: `${range} should read "${expected}" but is "${got}".` });
   });
   const version = String(meta[0]?.[1]?.[0] ?? '');
-  if (!titles.includes(TAB.App)) issues.push({ level: 'warn', code: 'NO_APP_SHEET', message: 'No _App sheet: this sheet predates the app. Sheet Doctor can add it.' });
-  else if (version !== CONFIG.template.version) issues.push({ level: 'warn', code: 'VERSION', message: `Template version ${version || 'unknown'} differs from ${CONFIG.template.version}.` });
+  if (!titles.includes(TAB.App)) issues.push({ level: 'warn', code: 'NO_APP_SHEET', message: 'No _App sheet: this sheet predates the app, so some limits may be lower.' });
+  else if (version && isOlderTemplate(version)) issues.push({ level: 'info', code: 'OLDER_TEMPLATE', message: `This sheet uses template ${version}. It works fine; template ${CONFIG.template.version} adds room for more categories.` });
+  else if (version && version !== CONFIG.template.version) issues.push({ level: 'warn', code: 'NEWER_TEMPLATE', message: `This sheet uses template ${version}, newer than this app (${CONFIG.template.version}). Update the app.` });
   return { ok: !issues.some((i) => i.level === 'error'), issues, templateVersion: version || undefined };
 }
 
@@ -39,8 +41,8 @@ export class SheetRepository {
   readonly categories; readonly accounts; readonly payments; readonly keywords;
   readonly investments; readonly goals; readonly loans; readonly recurring;
 
-  constructor(public readonly spreadsheetId: string) {
-    const id = spreadsheetId;
+  constructor(public readonly spreadsheetId: string, public readonly templateVersion?: string) {
+    const id = spreadsheetId; const TABLES = tablesFor(templateVersion);
     this.transactions = new SlotTable(sheetsApi, id, TABLES.transactions, C.txCodec);
     this.categories = new SlotTable(sheetsApi, id, TABLES.categories, C.categoryCodec);
     this.accounts = new SlotTable(sheetsApi, id, TABLES.accounts, C.accountCodec);
@@ -98,8 +100,19 @@ export class SheetRepository {
     const missing = list.filter((t) => !t.id);
     if (!missing.length) return list;
     const ids = new Map(missing.map((t) => [t.row, Crypto.randomUUID()] as const));
-    await sheetsApi.batchUpdate(this.spreadsheetId, missing.map((t) => ({ range: `${TAB.Transactions}!L${t.row}`, values: [[ids.get(t.row)!]] })));
+    try {
+      for (let i = 0; i < missing.length; i += 400) {
+        await sheetsApi.batchUpdate(this.spreadsheetId, missing.slice(i, i + 400).map((t) => ({ range: `${TAB.Transactions}!L${t.row}`, values: [[ids.get(t.row)!]] })));
+      }
+    } catch { return list; /* read-only or offline: try again on the next load */ }
     return list.map((t) => (ids.has(t.row) ? { ...t, id: ids.get(t.row)! } : t));
+  }
+
+  /** Carry a rename through every transaction / recurring item / keyword that uses the old name. Returns how many cells changed. */
+  async cascadeRename(kind: RenameKind, oldName: string, newName: string, data: { transactions: Transaction[]; recurring: { row: number; account: string; category: string }[]; keywords: { row: number; category: string }[] }): Promise<number> {
+    const writes = buildRenameWrites(kind, oldName, newName, data.transactions, data.recurring as never, data.keywords as never);
+    for (let i = 0; i < writes.length; i += 400) await sheetsApi.batchUpdate(this.spreadsheetId, writes.slice(i, i + 400));
+    return writes.length;
   }
 
   /** Reconciliation inputs on the Accounts tab (rows 5-16 mirror Settings accounts rows 5-16). */

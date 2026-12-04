@@ -1,77 +1,65 @@
 # FinTrack - Setup & Launch Guide (things YOU must do)
 
-I (Claude) built and tested everything that can be tested without a phone or your Google account. The steps below are the parts only you can do.
-Total time: about 45-60 minutes the first time.
+Everything that can be built and tested without a phone or your accounts is done. This guide lists what only you can do. Allow about 1 hour for first install, then the longer steps (Google verification, Play Store) run in the background.
 
-## What you need
-- A computer with **Node.js 20+** (nodejs.org) and **Git** (optional).
-- Your **Google account** (the Drive that will hold the Sheet).
-- An **Android phone** (easiest). iPhone works too but needs a paid Apple Developer account ($99/yr) to install on a real device.
-- A free **Expo account** (expo.dev) for cloud builds (no Android Studio needed).
+## 0. What you need
+Node.js 20+, Git, a Google account, an Android phone, a free Expo account (expo.dev). For the public launch also: a domain name and a Google Play Developer account.
 
-## Step 1 - Unpack and install
+## 1. Install and check
 ```
-unzip fintrack-app.zip
 cd fintrack-app
 npm install
-npm test            # should print: PARITY OK, PARSER TESTS OK, SLOT TABLE TESTS OK
-npm run typecheck   # should print nothing (no errors)
+npm test            # PARITY OK, PARSER TESTS OK, SLOT TABLE TESTS OK, PENDING/RENAME/ERROR TESTS OK, DOMAIN2 TESTS OK
+npm run typecheck   # no output = no errors
 ```
+Keep the project in a folder of its own and in its own git repository (`git init`), away from other projects. EAS uploads the whole git repository, and stray files from a parent repo can make the upload fail.
 
-## Step 2 - Google Cloud (one time)
-1. Go to https://console.cloud.google.com and create a **new project** (name: "FinTrack").
-2. **APIs & Services -> Library**: enable **Google Sheets API** and **Google Drive API**.
-3. **Google Auth Platform** (OAuth consent screen):
-   - User type **External**, app name FinTrack, your email as support + developer contact.
-   - **Audience**: add your own Gmail as a **test user**.
-   - **Data Access**: add the scopes `.../auth/spreadsheets` and `.../auth/drive.file`.
-   - **Publishing status**: as far as I know, apps left in *Testing* get login tokens that **expire after 7 days**, forcing re-login. For personal use click **Publish app** (In production). Google will show an "unverified app" warning when you sign in - tap *Advanced -> Go to FinTrack*. Verification is only needed if you distribute to many people. Please double-check this in Google's current docs.
-4. **Clients -> Create client -> Android**: package name `com.yourname.fintrack` (change it in `app.json` first if you want your own), plus the **SHA-1 fingerprint** (Step 3 below shows how to get it).
-5. (iPhone only) **Create client -> iOS** with your bundle id.
-6. Copy `.env.example` to `.env` and paste the client IDs:
-```
-EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID=1234-abc.apps.googleusercontent.com
-EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID=
-EXPO_PUBLIC_ACCESS_MODE=full
-```
-Leave `ACCESS_MODE=full` - it lets you paste any Sheet URL. (`picker` mode is a stub, see Developer Guide.)
+## 2. Google Cloud (one time)
+1. console.cloud.google.com, create a project "FinTrack". **APIs & Services > Library:** enable **Google Sheets API** and **Google Drive API**.
+2. **Google Auth Platform**: audience External, add your own Gmail as a test user, add scopes `spreadsheets` and `drive.file`. Publish to "In production" for personal use (otherwise, as far as I know, logins expire after 7 days). For a public launch follow `docs/GOOGLE_VERIFICATION.md`.
+3. **Clients > Create client > Android.** Package name `com.niloypaul.fintrack` (or your own; it must equal `android.package` in `app.json`). SHA-1: run `eas credentials`, Android, choose the build profile, Keystore, and copy the SHA-1.
+4. Open that Android client, **Advanced settings**, tick **Enable custom URI scheme**, Save. (Without this Google shows "Error 400: invalid_request / Access blocked". Wait a few minutes after saving.)
+5. Copy the client ID.
 
-## Step 3 - Build the app (cloud build, no Android Studio)
+## 3. Put the client ID where the build can see it
+- **EAS cloud builds:** edit `eas.json`, the `base` block, and paste your client ID (and later your website URL and support email). `.env` is NOT uploaded to EAS, only `eas.json` is. The client ID is not a secret.
+- **Running locally (`npx expo start`):** copy `.env.example` to a file named exactly `.env` and fill it in. `.env.example` itself is ignored.
+- The ID is baked into the app at build time. After changing it you must **build again**.
+
+## 4. Build the Android app
 ```
 npm install -g eas-cli
 eas login
-eas build:configure                 # accept defaults
-eas credentials                     # Android -> development -> shows the SHA-1; paste it into the Google Android client (Step 2.4)
-eas build -p android --profile development
+eas build -p android --profile production-apk     # standalone APK you can install and share
 ```
-When the build finishes you get a link/QR to download the **.apk** - install it on your phone (allow "install unknown apps").
-Then on your computer: `npx expo start --dev-client` and open the app on your phone (same Wi-Fi). For a standalone app with no computer needed use `--profile preview`.
+`development` makes a dev-client APK that needs your computer; `preview` and `production-apk` are standalone APKs; `production` makes the `.aab` for Google Play. Builds on the free EAS plan wait in a queue. Windows alternative without the queue: Android Studio plus `npx expo prebuild --platform android` and `gradlew.bat assembleRelease` from a short folder path without spaces; add that build's SHA-1 to the Google client too.
 
-Local alternative (needs Android Studio): `npx expo prebuild` then `npx expo run:android`.
+## 5. First run (what you should see)
+1. Open the app: dark FinTrack screen, **Continue with Google**.
+2. Sign in. It looks for your existing Sheet first. If none is found it asks before creating one.
+3. A short setup wizard: mode, balances, optional salary.
+4. Home shows balances, **Next payday** (your salary), budgets and recent activity.
+5. Sign out in Settings and sign in again: it must reconnect to the **same** Sheet, not make a new one.
+6. Go through `docs/QA_CHECKLIST.md`.
 
-## Step 4 - First run
-1. Open FinTrack -> **Create a new sheet from template** -> sign in with Google -> approve access.
-2. A Sheet named "Finance Tracker Pro" appears in your Drive. The app opens on Home.
-3. Open **More -> Sheet Doctor**: it should say *Matches*.
-4. Go to **More -> Accounts** and set your real opening balances. Add your categories/budgets in **More -> Categories & budgets**.
-5. Tap **+** to add your first transaction. Open the Sheet in Google Sheets and confirm the row appears.
-6. Work through `docs/QA_CHECKLIST.md` once (30 minutes). **Tell me (or your AI tool) anything that fails.**
+## 6. Website, verification and Play Store
+1. `website/README.md`: replace placeholders with your real details and publish the site on your domain.
+2. `docs/GOOGLE_VERIFICATION.md`: verify the domain, submit the OAuth app for verification.
+3. `docs/PLAY_STORE.md`: listing text, graphics (in `store/`), declarations, release checklist.
 
-## If "Create from template" fails
-The app uploads the bundled `.xlsx` and asks Google Drive to convert it. If conversion drops something (formulas, dropdowns, charts) or Drive rejects the upload:
-1. Upload `assets/template/Finance_Tracker_Template.xlsx` to Google Drive yourself.
-2. Open it -> **File -> Save as Google Sheets**.
-3. In the app choose **Connect an existing sheet** and paste that Sheet's URL.
-The app works identically either way.
+## 7. If something goes wrong
+| Symptom | Fix |
+|---|---|
+| "Missing Google OAuth client id" | The ID was not in the build. Put it in `eas.json` base env, commit, rebuild. |
+| "Access blocked: invalid_request" | Android client > Advanced settings > Enable custom URI scheme. Check package name and SHA-1. |
+| "redirect_uri_mismatch" | Package name or SHA-1 differ from the client. |
+| "Access blocked: app not verified" | Add your Gmail as a test user, or publish the app. |
+| 403 "API has not been used" | Enable Sheets and Drive APIs in the same Cloud project. |
+| EAS upload fails with filename-casing message | The git repository is wrong or contains extra folders. `git init` inside `fintrack-app` and commit. |
+| Template creation fails | Upload `assets/template/Finance_Tracker_Template.xlsx` to Drive, File > Save as Google Sheets, then connect it with its link. |
 
-## Already have the old tracker?
-Your old monthly sheets are not auto-imported. Easiest: paste old rows into the **Transactions** sheet columns A-H (Date, Type, Account, To Account, Category, Amount, Payment Method, Note). Leave columns I-L alone; the app assigns Entry IDs on first load.
+## 8. Security checklist
+Turn on App lock and Privacy screen in Settings, keep a screen lock on the phone, never commit `.env` or keystores, and use "Delete data on this phone and sign out" if you sell or lose the phone. The offline copy is not encrypted by the app; rely on phone encryption.
 
-## Security checklist
-- Settings -> **App lock** on; keep a screen lock on your phone.
-- Never commit `.env` or keystores (already in `.gitignore`).
-- Settings -> **Switch sheet / sign out** revokes the app's Google access. You can also revoke at myaccount.google.com -> Security -> Third-party access.
-- The app stores an offline snapshot of your data in its private storage (not encrypted by the app). Use *Clear offline cache* if you sell/lose the phone, and rely on the phone's own encryption + lock.
-
-## Sample data
-`docs/samples/Finance_Tracker_SAMPLE_DATA.xlsx` is the same workbook filled with sample data (185 transactions) so you can see every chart and report before using your own data. Do not connect the app to it for real use.
+## 9. Sample data
+`docs/samples/Finance_Tracker_SAMPLE_DATA.xlsx` is the template filled with 185 sample transactions: useful for screenshots and for a Google test account. Do not use it for real data.

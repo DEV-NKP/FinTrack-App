@@ -1,14 +1,15 @@
 import { AppData, TableKey } from '@/state/data';
 import { useDerived } from '@/state/derived';
 import { fmtDate, money, FormatPrefs, pct } from '@/lib/format';
+import { accountIcon, paymentIcon } from '@/domain/categoryMeta';
 
 export type FieldKind = 'text' | 'number' | 'percent' | 'date' | 'select' | 'integer';
 export interface FieldDef { key: string; label: string; kind: FieldKind; required?: boolean; options?: (d: AppData) => string[]; allowEmpty?: boolean; suffix?: string; optionalDate?: boolean }
 type Derived = NonNullable<ReturnType<typeof useDerived>['d']>;
-export interface RowView { title: string; subtitle?: string; right?: string; rightSub?: string; tone?: 'good' | 'warn' | 'bad' | 'info'; pill?: string }
+export interface RowView { icon?: string; color?: string; title: string; subtitle?: string; right?: string; rightSub?: string; tone?: 'good' | 'warn' | 'bad' | 'info'; pill?: string }
 export interface EntityConfig {
   kind: string; table: TableKey; title: string; singular: string; empty: string; fields: FieldDef[]; blank: () => Record<string, unknown>;
-  rows: (d: Derived, f: FormatPrefs) => (RowView & { row: number; item: Record<string, unknown> })[];
+  rows: (d: Derived, f: FormatPrefs, cs: { icon: (n: string) => string; color: (n: string) => string }) => (RowView & { row: number; item: Record<string, unknown> })[];
 }
 const accountNames = (d: AppData) => d.accounts.map((a) => a.name);
 const expenseCats = (d: AppData) => d.categories.map((c) => c.name);
@@ -27,7 +28,7 @@ export const ENTITIES: Record<string, EntityConfig> = {
       { key: 'account', label: 'Account', kind: 'select', options: accountNames },
       { key: 'category', label: 'Category', kind: 'select', options: expenseCats, allowEmpty: true },
     ],
-    rows: (d, f) => d.recurring.map((r) => ({ row: r.row, item: r as never, title: r.name, subtitle: `${r.frequency} · next ${fmtDate(r.nextDue)}${r.category ? ` · ${r.category}` : ''}`,
+    rows: (d, f) => d.recurring.map((r) => ({ icon: r.type === 'Income' ? 'cash-plus' : r.type === 'Investment' ? 'sprout-outline' : 'calendar-sync-outline', color: r.type === 'Income' ? 'income' : r.type === 'Investment' ? 'invest' : 'accent', row: r.row, item: r as never, title: r.name, subtitle: `${r.frequency} · next ${fmtDate(r.nextDue)}${r.category ? ` · ${r.category}` : ''}`,
       right: m(r.type === 'Income' ? r.amount : -r.amount, f), rightSub: r.setAsideNow !== null ? `set aside ${m(r.setAsideNow, f, true)}` : `${m(r.monthlyEq, f, true)}/mo`,
       tone: r.status === 'Upcoming' ? undefined : 'warn', pill: r.status === 'Upcoming' ? undefined : r.status })),
   },
@@ -45,7 +46,7 @@ export const ENTITIES: Record<string, EntityConfig> = {
       { key: 'status', label: 'Status', kind: 'select', options: () => ['Active', 'Closed'], required: true },
       { key: 'taxRate', label: 'Tax on interest (verify with your bank)', kind: 'percent', suffix: '%' },
     ],
-    rows: (d, f) => d.investments.map((i) => ({ row: i.row, item: i as never, title: i.name, subtitle: `${i.type} · ${pct(i.rate, 2)} · matures ${fmtDate(i.maturity)}`,
+    rows: (d, f) => d.investments.map((i) => ({ icon: 'sprout-outline', color: 'invest', row: i.row, item: i as never, title: i.name, subtitle: `${i.type} · ${pct(i.rate, 2)} · matures ${fmtDate(i.maturity)}`,
       right: m(i.currentValue, f), rightSub: `net at maturity ${m(i.netMaturity, f, true)}`, tone: i.alert === 'Maturing soon' || i.alert === 'Matured' ? 'warn' : i.alert === 'Closed' ? 'info' : undefined, pill: i.alert === 'Active' ? undefined : i.alert })),
   },
   loans: {
@@ -56,7 +57,7 @@ export const ENTITIES: Record<string, EntityConfig> = {
       { key: 'principal', label: 'Principal', kind: 'number', required: true }, { key: 'rate', label: 'Annual interest rate', kind: 'percent', suffix: '%', required: true },
       { key: 'tenureMonths', label: 'Tenure', kind: 'integer', suffix: 'months', required: true }, { key: 'start', label: 'Start date', kind: 'date', required: true },
     ],
-    rows: (d, f) => d.loans.map((l) => ({ row: l.row, item: l as never, title: l.name, subtitle: `EMI ${m(l.emi, f)} · ${l.paid}/${l.tenureMonths} paid${l.nextDue ? ` · next ${fmtDate(l.nextDue)}` : ''}`,
+    rows: (d, f) => d.loans.map((l) => ({ icon: 'bank-outline', color: 'expense', row: l.row, item: l as never, title: l.name, subtitle: `EMI ${m(l.emi, f)} · ${l.paid}/${l.tenureMonths} paid${l.nextDue ? ` · next ${fmtDate(l.nextDue)}` : ''}`,
       right: m(-l.outstanding, f), rightSub: 'outstanding', tone: l.status === 'EMI due soon' ? 'warn' : l.status === 'Paid off' ? 'good' : undefined, pill: l.status === 'Active' ? undefined : l.status })),
   },
   goals: {
@@ -67,7 +68,7 @@ export const ENTITIES: Record<string, EntityConfig> = {
       { key: 'saved', label: 'Saved so far', kind: 'number' }, { key: 'targetDate', label: 'Target date', kind: 'date', optionalDate: true },
       { key: 'monthlyPlan', label: 'Monthly contribution you plan', kind: 'number' },
     ],
-    rows: (d, f) => d.goals.map((g) => ({ row: g.row, item: g as never, title: g.name, subtitle: `${pct(g.progress)} · needs ${m(g.requiredPerMonth, f, true)}/mo${g.targetDate ? ` · by ${fmtDate(g.targetDate)}` : ''}`,
+    rows: (d, f) => d.goals.map((g) => ({ icon: 'flag-checkered', color: 'income', row: g.row, item: g as never, title: g.name, subtitle: `${pct(g.progress)} · needs ${m(g.requiredPerMonth, f, true)}/mo${g.targetDate ? ` · by ${fmtDate(g.targetDate)}` : ''}`,
       right: m(g.saved, f), rightSub: `of ${m(g.target, f, true)}`, tone: g.status === 'Behind' || g.status === 'Overdue' ? 'bad' : 'good', pill: g.status })),
   },
   accounts: {
@@ -77,7 +78,7 @@ export const ENTITIES: Record<string, EntityConfig> = {
       { key: 'name', label: 'Account name', kind: 'text', required: true }, { key: 'type', label: 'Type', kind: 'select', options: () => ['Cash', 'Bank', 'Mobile Wallet'], required: true },
       { key: 'opening', label: 'Opening balance', kind: 'number' },
     ],
-    rows: (d, f) => d.data.accounts.map((a) => ({ row: a.row, item: a as never, title: a.name, subtitle: a.type, right: m(d.balances[a.name] ?? 0, f), rightSub: 'balance' })),
+    rows: (d, f) => d.data.accounts.map((a) => ({ icon: accountIcon(a.type, a.name), color: 'primary', row: a.row, item: a as never, title: a.name, subtitle: a.type, right: m(d.balances[a.name] ?? 0, f), rightSub: 'balance' })),
   },
   categories: {
     kind: 'categories', table: 'categories', title: 'Categories & budgets', singular: 'category', empty: 'Add categories with a monthly budget.',
@@ -86,17 +87,17 @@ export const ENTITIES: Record<string, EntityConfig> = {
       { key: 'name', label: 'Category', kind: 'text', required: true }, { key: 'type', label: 'Type', kind: 'select', options: () => ['Expense', 'Income'], required: true },
       { key: 'budget', label: 'Monthly budget (0 = none)', kind: 'number' },
     ],
-    rows: (d, f) => d.data.categories.map((c) => ({ row: c.row, item: c as never, title: c.name, subtitle: c.type, right: c.type === 'Expense' ? m(c.budget, f) : undefined, rightSub: c.type === 'Expense' ? 'per month' : undefined })),
+    rows: (d, f, cs) => d.data.categories.map((c) => ({ icon: cs.icon(c.name), color: cs.color(c.name), row: c.row, item: c as never, title: c.name, subtitle: c.type, right: c.type === 'Expense' ? m(c.budget, f) : undefined, rightSub: c.type === 'Expense' ? 'per month' : undefined })),
   },
   payments: {
     kind: 'payments', table: 'payments', title: 'Payment methods', singular: 'payment method', empty: 'Add the ways you pay.',
     blank: () => ({ name: '' }), fields: [{ key: 'name', label: 'Name', kind: 'text', required: true }],
-    rows: (d) => d.data.payments.map((p) => ({ row: p.row, item: p as never, title: p.name })),
+    rows: (d) => d.data.payments.map((p) => ({ icon: paymentIcon(p.name), color: 'info', row: p.row, item: p as never, title: p.name })),
   },
   keywords: {
     kind: 'keywords', table: 'keywords', title: 'Auto-category keywords', singular: 'keyword', empty: 'A keyword found in a note picks the category automatically. The lowest rule in the list wins.',
     blank: () => ({ keyword: '', category: '' }),
     fields: [{ key: 'keyword', label: 'Keyword (lowercase, part of a word is fine)', kind: 'text', required: true }, { key: 'category', label: 'Category', kind: 'select', options: expenseCats, required: true }],
-    rows: (d) => d.data.keywords.map((k) => ({ row: k.row, item: k as never, title: k.keyword, subtitle: `→ ${k.category}` })),
+    rows: (d) => d.data.keywords.map((k) => ({ icon: 'tag-outline', color: 'primary', row: k.row, item: k as never, title: k.keyword, subtitle: `Category: ${k.category}` })),
   },
 };

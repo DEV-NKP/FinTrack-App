@@ -1,5 +1,5 @@
-export interface FormatPrefs { currencySymbol: string; lakhCrore: boolean; hideAmounts: boolean; bnDigits: boolean }
-export const DEFAULT_FORMAT: FormatPrefs = { currencySymbol: '৳', lakhCrore: true, hideAmounts: false, bnDigits: false };
+export interface FormatPrefs { currencySymbol: string; lakhCrore: boolean; hideAmounts: boolean; bnDigits: boolean; decimals?: 0 | 2 }
+export const DEFAULT_FORMAT: FormatPrefs = { currencySymbol: '৳', lakhCrore: true, hideAmounts: false, bnDigits: false, decimals: 0 };
 
 const BN = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
 export const toBn = (s: string): string => s.replace(/\d/g, (d) => BN[+d] ?? d);
@@ -27,7 +27,7 @@ export function compactNumber(n: number, lakh: boolean): string {
 export interface MoneyOpts { compact?: boolean; decimals?: number; sign?: boolean; noSymbol?: boolean }
 export function money(n: number, p: FormatPrefs, o: MoneyOpts = {}): string {
   if (p.hideAmounts) return `${o.noSymbol ? '' : p.currencySymbol}••••`;
-  const body = o.compact ? compactNumber(Math.abs(n), p.lakhCrore) : groupDigits(Math.abs(n), p.lakhCrore, o.decimals ?? 0);
+  const body = o.compact ? compactNumber(Math.abs(n), p.lakhCrore) : groupDigits(Math.abs(n), p.lakhCrore, o.decimals ?? p.decimals ?? 0);
   const sign = n < 0 ? '-' : o.sign && n > 0 ? '+' : '';
   const s = `${sign}${o.noSymbol ? '' : p.currencySymbol}${body}`;
   return p.bnDigits ? toBn(s) : s;

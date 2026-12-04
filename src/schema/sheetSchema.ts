@@ -18,7 +18,7 @@ export interface TableDef {
   writeSegments: [number, number][];
 }
 
-export const TABLES = {
+const BASE = {
   // A:H input, I:K formulas, L entry id
   transactions: { tab: TAB.Transactions, firstRow: 2, lastRow: 5001, readCols: ['A', 'L'], writeSegments: [[0, 7], [11, 11]] },
   categories:   { tab: TAB.Settings, firstRow: 5, lastRow: 39,  readCols: ['A', 'C'], writeSegments: [[0, 2]] },
@@ -30,6 +30,18 @@ export const TABLES = {
   loans:        { tab: TAB.Loans, firstRow: 9, lastRow: 18, readCols: ['A', 'F'], writeSegments: [[0, 5]] },
   recurring:    { tab: TAB.Recurring, firstRow: 9, lastRow: 38, readCols: ['A', 'G'], writeSegments: [[0, 6]] },
 } as const satisfies Record<string, TableDef>;
+
+export const LATEST_TEMPLATE = '1.2.0';
+export type Tables = { -readonly [K in keyof typeof BASE]: TableDef };
+const versionNum = (v?: string): number => { const [a = 1, b = 0] = (v ?? '1.1.0').split('.').map(Number); return a * 100 + b; };
+/** Capacity depends on the template version the Sheet was created from (v1.1: 35 categories, v1.2+: 60). */
+export function tablesFor(version?: string): Tables {
+  const t: Tables = JSON.parse(JSON.stringify(BASE)) as Tables;
+  t.categories.lastRow = versionNum(version) >= 102 ? 64 : 39;
+  return t;
+}
+export const isOlderTemplate = (v?: string): boolean => versionNum(v) < versionNum(LATEST_TEMPLATE);
+export const TABLES: Tables = tablesFor(LATEST_TEMPLATE);
 
 /** Single cells. */
 export const CELLS = {

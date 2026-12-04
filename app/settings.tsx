@@ -2,24 +2,31 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Linking, View } from 'react-native';
+import { Linking, Pressable, View } from 'react-native';
+import { forget } from '@/services/connect';
 import { signOut } from '@/services/google/auth';
+import { wipeLocalAndSignOut } from '@/services/wipe';
 import { CACHE_KEY, useConfigActions } from '@/state/data';
 import { useDerived } from '@/state/derived';
-import { ThemeMode, usePrefs } from '@/state/prefs';
+import { AppMode, ThemeMode, usePrefs } from '@/state/prefs';
 import { useSession } from '@/state/session';
 import { accents } from '@/theme/tokens';
-import { ChipPicker, NumberField, SelectField, Segmented, SwitchRow, TextField } from '@/ui/fields';
-import { Button, Card, Chip, Divider, Screen, SectionTitle, T } from '@/ui/primitives';
+import { useTheme } from '@/theme/useTheme';
+import { NumberField, Segmented, SelectField, SwitchRow, TextField } from '@/ui/fields';
+import { Icon, IconBadge } from '@/ui/Icon';
+import { Banner, Button, Card, Chip, Divider, Row, Screen, SectionTitle, T } from '@/ui/primitives';
+import { Sheet } from '@/ui/sheet';
 import { useToast } from '@/ui/toast';
 import { SheetConfig } from '@/types';
-import { Pressable } from 'react-native';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const THEMES: [ThemeMode, string][] = [['dark', 'Dark'], ['light', 'Light'], ['system', 'Auto'], ['amoled', 'Black']];
+const MODES: [AppMode, string, string][] = [['simple', 'Simple', 'Big buttons, only the basics'], ['standard', 'Standard', 'Everyday tools'], ['advanced', 'Advanced', 'Every feature']];
+const SIZES: [string, number][] = [['Normal', 1], ['Large', 1.15], ['Extra large', 1.3]];
 
 export default function Settings() {
-  const router = useRouter(); const toast = useToast(); const p = usePrefs(); const { d } = useDerived(); const session = useSession(); const save = useConfigActions();
-  const [cfg, setCfg] = useState<SheetConfig | null>(null); const [ef, setEf] = useState<number | null>(null); const [bio, setBio] = useState(true);
+  const { c } = useTheme(); const router = useRouter(); const toast = useToast(); const p = usePrefs(); const { d } = useDerived(); const session = useSession(); const save = useConfigActions();
+  const [cfg, setCfg] = useState<SheetConfig | null>(null); const [ef, setEf] = useState<number | null>(null); const [bio, setBio] = useState(true); const [confirmWipe, setConfirmWipe] = useState(false);
   useEffect(() => { if (d && !cfg) { setCfg(d.cfg); setEf(d.data.emergencyFundSaved); } }, [d, cfg]);
   useEffect(() => { void (async () => setBio((await LocalAuthentication.hasHardwareAsync()) && (await LocalAuthentication.isEnrolledAsync())))(); }, []);
   const accounts = d?.data.accounts.map((a) => a.name) ?? [];
@@ -27,35 +34,52 @@ export default function Settings() {
     if (on) { const r = await LocalAuthentication.authenticateAsync({ promptMessage: 'Confirm to enable app lock' }); if (!r.success) return; }
     p.set({ lockEnabled: on });
   };
+  const signOutOnly = async () => { await signOut().catch(() => undefined); session.disconnect(); };
+  const switchSheet = async () => { await signOut().catch(() => undefined); await forget(session.email ?? undefined); session.disconnect(); };
   return (
     <Screen title="Settings" back={() => router.back()}>
-      <SectionTitle>Appearance</SectionTitle>
+      <SectionTitle icon="account-group-outline">Who is it for?</SectionTitle>
       <Card style={{ gap: 12 }}>
-        <Segmented<ThemeMode> options={['system', 'light', 'dark', 'amoled']} value={p.themeMode} onChange={(v) => p.set({ themeMode: v })} />
-        <T v="caption" muted>Accent colour</T>
-        <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap' }}>{accents.map((a) => (
-          <Pressable key={a} accessibilityRole="button" accessibilityLabel={`Accent ${a}`} onPress={() => p.set({ accent: a })} style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: a, borderWidth: p.accent === a ? 4 : 0, borderColor: '#FFFFFF88' }} />))}</View>
-        <SwitchRow label="Compact density" value={p.compact} onChange={(v) => p.set({ compact: v })} />
+        <Segmented<AppMode> options={MODES.map((m) => m[0])} value={p.mode} onChange={(v) => p.set({ mode: v })} />
+        <T muted>{MODES.find((m) => m[0] === p.mode)![2]}. {p.mode === 'simple' ? 'Reports and advanced pages are tucked away; everything is still reachable with search.' : ''}</T>
       </Card>
 
-      <SectionTitle>Numbers & region</SectionTitle>
+      <SectionTitle icon="palette-outline">Appearance</SectionTitle>
+      <Card style={{ gap: 12 }}>
+        <Segmented<ThemeMode> options={THEMES.map((t) => t[0])} value={p.themeMode} onChange={(v) => p.set({ themeMode: v })} />
+        <T v="caption" muted>{THEMES.map((t) => `${t[1]}`).join(' · ')}</T>
+        <T v="caption" muted>Accent colour</T>
+        <View style={{ flexDirection: 'row', gap: 14, flexWrap: 'wrap' }}>{accents.map((a) => (
+          <Pressable key={a.value} accessibilityRole="button" accessibilityLabel={`${a.name} accent${p.accent === a.value ? ', selected' : ''}`} onPress={() => p.set({ accent: a.value })} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: a.value, alignItems: 'center', justifyContent: 'center', borderWidth: p.accent === a.value ? 3 : 0, borderColor: c.text }}>
+            {p.accent === a.value ? <Icon name="check" size={22} color="#FFFFFF" /> : null}</Pressable>))}</View>
+        <T v="caption" muted>Text size</T>
+        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>{SIZES.map(([l, v]) => <Chip key={l} label={l} selected={p.textScale === v} onPress={() => p.set({ textScale: v })} />)}</View>
+        <SwitchRow label="Compact spacing" value={p.compact} onChange={(v) => p.set({ compact: v })} />
+        <SwitchRow label="Haptic feedback" hint="Small vibrations on buttons" value={p.haptics} onChange={(v) => p.set({ haptics: v })} />
+      </Card>
+
+      <SectionTitle icon="cash-multiple">Numbers & region</SectionTitle>
       <Card style={{ gap: 8 }}>
         <TextField label="Currency symbol" value={p.currencySymbol} onChangeText={(v) => p.set({ currencySymbol: v.slice(0, 4) })} autoCapitalize="none" />
         <SwitchRow label="Lakh / crore grouping" hint="12,34,567 instead of 1,234,567" value={p.lakhCrore} onChange={(v) => p.set({ lakhCrore: v })} />
+        <SwitchRow label="Show paisa (decimals)" hint="৳1,250.50 instead of ৳1,251" value={p.decimals === 2} onChange={(v) => p.set({ decimals: v ? 2 : 0 })} />
         <SwitchRow label="Bangla digits" hint="১২৩ instead of 123" value={p.bnDigits} onChange={(v) => p.set({ bnDigits: v })} />
         <SwitchRow label="Hide amounts" hint="Masks balances everywhere" value={p.hideAmounts} onChange={(v) => p.set({ hideAmounts: v })} />
         <SelectField label="Fiscal year starts in" value={MONTHS[p.fiscalStartMonth - 1]!} options={MONTHS} onChange={(v) => p.set({ fiscalStartMonth: MONTHS.indexOf(v) + 1 })} />
       </Card>
 
-      <SectionTitle>Defaults</SectionTitle>
+      <SectionTitle icon="tune">Defaults</SectionTitle>
       <Card style={{ gap: 8 }}>
         <SelectField label="Default account for new entries" value={p.defaultAccount} options={accounts} onChange={(v) => p.set({ defaultAccount: v })} allowEmpty="First account" />
         <SelectField label="Default payment method" value={p.defaultPayment} options={d?.data.payments.map((x) => x.name) ?? []} onChange={(v) => p.set({ defaultPayment: v })} allowEmpty="None" />
-        <T v="caption" muted>Safe-to-spend ignores these accounts (e.g. savings / emergency fund):</T>
+        <T v="caption" muted>Safe-to-spend ignores these accounts (savings, emergency fund):</T>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{accounts.map((a) => <Chip key={a} label={a} selected={p.safeExclude.includes(a)} onPress={() => p.set({ safeExclude: p.safeExclude.includes(a) ? p.safeExclude.filter((x) => x !== a) : [...p.safeExclude, a] })} />)}</View>
       </Card>
 
-      <SectionTitle>Sheet rules (saved in your Sheet)</SectionTitle>
+      <SectionTitle icon="bell-outline">Notifications</SectionTitle>
+      <Card style={{ paddingVertical: 2 }}><Row title="Alerts & reminders" subtitle="Low balance, bills due, budgets, goals and your own rules" left={<IconBadge name="bell-ring-outline" color={c.accent} size={40} round={false} />} chevron onPress={() => router.push('/alerts' as never)} /></Card>
+
+      <SectionTitle icon="google-spreadsheet">Sheet rules (saved in your Sheet)</SectionTitle>
       {cfg ? (
         <Card style={{ gap: 4 }}>
           <NumberField label="Budget warning at" percent suffix="%" value={cfg.warnThreshold} onChange={(n) => setCfg({ ...cfg, warnThreshold: n })} />
@@ -68,26 +92,34 @@ export default function Settings() {
           <View style={{ height: 8 }} />
           <NumberField label="Emergency fund saved so far" value={ef ?? 0} onChange={setEf} />
           <Button title="Save emergency fund" variant="soft" onPress={() => save.mutate({ kind: 'ef', v: ef ?? 0 })} />
-        </Card>) : null}
+        </Card>) : <T muted>Connect and load your Sheet to edit these.</T>}
 
-      <SectionTitle>Security & privacy</SectionTitle>
+      <SectionTitle icon="shield-lock-outline">Security & privacy</SectionTitle>
       <Card style={{ gap: 8 }}>
-        <SwitchRow label="App lock (biometric / device PIN)" hint={bio ? 'Locks when you leave the app' : 'Set up a fingerprint, face or PIN on this device first'} value={p.lockEnabled} onChange={(v) => void toggleLock(v)} />
-        {p.lockEnabled ? <ChipPicker label="Lock after" value={String(p.lockAfterSec)} options={['0', '30', '300']} onChange={(v) => p.set({ lockAfterSec: Number(v) })} /> : null}
-        <T v="caption" muted>0 = immediately · 30 = 30 seconds · 300 = 5 minutes. The app switcher preview is always hidden.</T>
+        <SwitchRow label="App lock (fingerprint / face / PIN)" hint={bio ? 'Locks when you leave the app' : 'Set up a screen lock on this phone first'} value={p.lockEnabled} onChange={(v) => void toggleLock(v)} />
+        {p.lockEnabled ? <SelectField label="Lock after" value={p.lockAfterSec === 0 ? 'Immediately' : p.lockAfterSec === 30 ? '30 seconds' : '5 minutes'} options={['Immediately', '30 seconds', '5 minutes']} onChange={(v) => p.set({ lockAfterSec: v === 'Immediately' ? 0 : v === '30 seconds' ? 30 : 300 })} /> : null}
+        <SwitchRow label="Privacy screen" hint="Hides FinTrack in the recent-apps list and blocks screenshots" value={p.privacyScreen} onChange={(v) => p.set({ privacyScreen: v })} />
         <Divider />
-        <Button title="Clear offline cache on this phone" variant="soft" onPress={() => { void AsyncStorage.removeItem(CACHE_KEY); toast('Offline snapshot cleared'); }} />
+        <Button title="Clear offline copy on this phone" icon="broom" variant="soft" onPress={() => { void AsyncStorage.removeItem(CACHE_KEY); toast('Offline copy cleared'); }} />
       </Card>
 
-      <SectionTitle>Your Sheet</SectionTitle>
+      <SectionTitle icon="account-circle-outline">Your Google account & Sheet</SectionTitle>
       <Card style={{ gap: 8 }}>
-        <T muted>Signed in as {session.email ?? 'Google account'}</T>
-        <Button title="Open in Google Sheets" variant="soft" onPress={() => session.spreadsheetUrl && void Linking.openURL(session.spreadsheetUrl)} />
-        <Button title="Sheet Doctor" variant="soft" onPress={() => router.push('/doctor' as never)} />
-        <Button title="Switch sheet / sign out" variant="danger" onPress={() => { void signOut().finally(() => { session.disconnect(); }); }} />
-        <T v="caption" muted>Signing out revokes this app's access at Google. Your data stays in your Sheet.</T>
+        <T muted>Signed in as {session.email ?? 'your Google account'}</T>
+        <Button title="Open in Google Sheets" icon="google-spreadsheet" variant="soft" onPress={() => session.spreadsheetUrl && void Linking.openURL(session.spreadsheetUrl)} />
+        <Button title="Sheet Doctor" icon="stethoscope" variant="soft" onPress={() => router.push('/doctor' as never)} />
+        <Button title="Sign out (keep my Sheet)" icon="logout" variant="soft" onPress={() => void signOutOnly()} />
+        <T v="caption" muted>Next time you sign in with this account, FinTrack finds the same Sheet.</T>
+        <Button title="Switch to a different Sheet" variant="ghost" onPress={() => void switchSheet()} />
+        <Divider />
+        <Button title="Delete data on this phone and sign out" icon="delete-outline" variant="danger" onPress={() => setConfirmWipe(true)} />
       </Card>
-      <Button title="Reset app preferences" variant="ghost" onPress={() => { p.reset(); toast('Preferences reset'); }} />
+      <Button title="Reset appearance and options" variant="ghost" onPress={() => { p.reset(); toast('Options reset'); }} />
+      <Sheet visible={confirmWipe} onClose={() => setConfirmWipe(false)} title="Delete data on this phone?">
+        <Banner tone="warn" title="Your Sheet is not deleted" body="This removes saved options, the offline copy, alerts and sign-in from this phone and revokes FinTrack's access to your Google account. Your finance data stays in your Google Drive; delete the Sheet there if you want it gone." />
+        <Button title="Yes, delete and sign out" variant="danger" onPress={() => { setConfirmWipe(false); void wipeLocalAndSignOut(); }} />
+        <Button title="Cancel" variant="ghost" onPress={() => setConfirmWipe(false)} />
+      </Sheet>
     </Screen>
   );
 }

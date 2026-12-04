@@ -3,16 +3,18 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
 import { NetworkError } from '@/services/google/sheetsApi';
 import { SheetRepository } from '@/services/sheet/repository';
-import { enqueue, flush } from '@/services/sync/offlineQueue';
+import { applyPending } from '@/domain/pending';
+import { friendlyError } from '@/services/google/errors';
+import { enqueue, flush, getQueueState } from '@/services/sync/offlineQueue';
 import { NewTransaction } from '@/types';
 import { useToast } from '@/ui/toast';
 import { useSession } from './session';
 
 export type AppData = Awaited<ReturnType<SheetRepository['loadAll']>>;
 const repos = new Map<string, SheetRepository>();
-export const getRepo = (id: string): SheetRepository => { let r = repos.get(id); if (!r) { r = new SheetRepository(id); repos.set(id, r); } return r; };
+export const getRepo = (id: string, version?: string | null): SheetRepository => { const k = `${id}@${version ?? ''}`; let r = repos.get(k); if (!r) { r = new SheetRepository(id, version ?? undefined); repos.set(k, r); } return r; };
 export const CACHE_KEY = 'fintrack.cache.v1';
-export const useRepo = (): SheetRepository | null => { const id = useSession((s) => s.spreadsheetId); return useMemo(() => (id ? getRepo(id) : null), [id]); };
+export const useRepo = (): SheetRepository | null => { const id = useSession((s) => s.spreadsheetId); const v = useSession((s) => s.templateVersion); return useMemo(() => (id ? getRepo(id, v) : null), [id, v]); };
 
 /** Loads everything in one request. Falls back to the last on-device snapshot when offline. */
 export function useData() {
@@ -24,12 +26,12 @@ export function useData() {
         const d = await repo!.loadAll();
         d.transactions = await repo!.ensureEntryIds(d.transactions);
         void AsyncStorage.setItem(CACHE_KEY, JSON.stringify({ id: repo!.spreadsheetId, d }));
-        return d;
+        return { ...d, transactions: applyPending(d.transactions, getQueueState().pending) };
       } catch (e) {
         if (e instanceof NetworkError) {
           const raw = await AsyncStorage.getItem(CACHE_KEY);
           const c = raw ? (JSON.parse(raw) as { id: string; d: AppData }) : null;
-          if (c && c.id === repo!.spreadsheetId) return c.d;
+          if (c && c.id === repo!.spreadsheetId) return { ...c.d, transactions: applyPending(c.d.transactions, getQueueState().pending) };
         }
         throw e;
       }
@@ -37,7 +39,7 @@ export function useData() {
   });
 }
 
-const msg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong');
+const msg = (e: unknown) => friendlyError(e).message;
 
 export function useTxActions() {
   const repo = useRepo(); const qc = useQueryClient(); const toast = useToast();

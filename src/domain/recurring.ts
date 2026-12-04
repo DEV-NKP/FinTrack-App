@@ -43,3 +43,17 @@ export function viewRecurring(r: RecurringItem, today: string, dueAlertDays: num
 /** Total money that should be parked today for quarterly / half-yearly / yearly obligations (bank fees, insurance...). */
 export const sinkingFundTotal = (views: RecurringView[]): number =>
   views.filter((v) => v.type === 'Expense').reduce((s, v) => s + (v.setAsideNow ?? 0), 0);
+
+/** Every date an item falls on within [from, to] - computed from the cycle date each time (no month-end drift). */
+export function occurrences(r: { cycleDate: string; frequency: Frequency }, from: string, to: string, cap = 400): string[] {
+  const out: string[] = [];
+  if (!r.cycleDate) return out;
+  if (r.frequency === 'Weekly') {
+    for (let d = nextDue(r.cycleDate, 'Weekly', from), g = 0; d <= to && g < cap; g++) { out.push(d); d = toIso(new Date(parseIso(d).getTime() + 7 * 86_400_000)); }
+    return out;
+  }
+  const step = STEP_MONTHS[r.frequency];
+  let k = r.cycleDate < from ? Math.max(0, Math.floor(monthsBetween(r.cycleDate, from) / step) - 1) : 0;
+  for (let g = 0; g < cap; g++, k++) { const d = addMonths(r.cycleDate, step * k); if (d > to) break; if (d >= from) out.push(d); }
+  return out;
+}

@@ -18,9 +18,14 @@ const DISCOVERY: AuthSession.DiscoveryDocument = {
 const STORE_KEY = 'fintrack.tokens.v1';
 const SECURE_OPTS: SecureStore.SecureStoreOptions = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
 
-export class AuthExpiredError extends Error {
-  constructor() { super('Google session expired. Please sign in again.'); this.name = 'AuthExpiredError'; }
-}
+import { AuthExpiredError } from './errors';
+export { AuthExpiredError };
+
+type Listener = () => void;
+const expiredListeners = new Set<Listener>();
+/** The UI subscribes so ANY expired session (foreground or background) shows the "sign in again" screen. */
+export const onAuthExpired = (fn: Listener): (() => void) => { expiredListeners.add(fn); return () => { expiredListeners.delete(fn); }; };
+const expired = (): AuthExpiredError => { expiredListeners.forEach((f) => f()); return new AuthExpiredError(); };
 
 interface StoredTokens { accessToken: string; refreshToken?: string; expiresAt: number; email?: string }
 
@@ -78,9 +83,9 @@ async function fetchEmail(accessToken: string): Promise<string | undefined> {
 /** Returns a valid access token, refreshing silently when needed. */
 export async function getAccessToken(): Promise<string> {
   const t = await load();
-  if (!t) throw new AuthExpiredError();
+  if (!t) throw expired();
   if (t.expiresAt - 60_000 > Date.now()) return t.accessToken;
-  if (!t.refreshToken) throw new AuthExpiredError();
+  if (!t.refreshToken) throw expired();
   try {
     const fresh = await AuthSession.refreshAsync({ clientId: clientId(), refreshToken: t.refreshToken }, DISCOVERY);
     const next: StoredTokens = {
@@ -93,7 +98,7 @@ export async function getAccessToken(): Promise<string> {
     return next.accessToken;
   } catch {
     await SecureStore.deleteItemAsync(STORE_KEY, SECURE_OPTS);
-    throw new AuthExpiredError();
+    throw expired();
   }
 }
 

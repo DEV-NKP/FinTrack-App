@@ -3,8 +3,7 @@ import { AccountDef, Goal, KeywordRule, Loan, SheetConfig, Transaction } from '@
 import { accountBalances, monthTotals, resolveCategory } from './aggregate';
 import { InvestmentView } from './investments';
 import { LoanView } from './loans';
-import { nextDue, RecurringView, sinkingFundTotal, STEP_MONTHS } from './recurring';
-import { Frequency } from '@/types';
+import { occurrences, RecurringView, sinkingFundTotal } from './recurring';
 
 const addDays = (iso: string, n: number) => toIso(new Date(parseIso(iso).getTime() + n * 86_400_000));
 const median = (a: number[]) => { const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2; };
@@ -13,11 +12,6 @@ export const liquidBalance = (accounts: AccountDef[], txs: Transaction[], exclud
   const b = accountBalances(accounts, txs);
   return Object.entries(b).filter(([n]) => !exclude.includes(n)).reduce((s, [, v]) => s + v, 0);
 };
-
-/** Next date a recurring occurrence falls on/after `from`, advanced by one cycle. */
-function advance(date: string, f: Frequency): string {
-  return f === 'Weekly' ? addDays(date, 7) : nextDue(addMonths(date, STEP_MONTHS[f]), f, addMonths(date, STEP_MONTHS[f]));
-}
 
 export interface SafeToSpend { liquid: number; dueBeforeIncome: number; sinking: number; safe: number; daysToIncome: number; perDay: number; nextIncomeDate: string }
 /** Safe-to-spend = spendable balance - bills due before next income - sinking-fund target. */
@@ -41,10 +35,7 @@ export interface Forecast { points: ForecastPoint[]; min: ForecastPoint; end: nu
 export function forecast(a: { today: string; days: number; liquid: number; txs: Transaction[]; recurring: RecurringView[]; loans: LoanView[]; investments: InvestmentView[] }): Forecast {
   const events: Forecast['events'] = [];
   for (const r of a.recurring) {
-    let d = r.nextDue;
-    for (let guard = 0; guard < 400 && daysBetween(a.today, d) <= a.days; guard++) {
-      events.push({ date: d, label: r.name, amount: r.type === 'Income' ? r.amount : -r.amount }); d = advance(d, r.frequency);
-    }
+    for (const d of occurrences(r, a.today, addDays(a.today, a.days))) events.push({ date: d, label: r.name, amount: r.type === 'Income' ? r.amount : -r.amount });
   }
   const hasLoans = a.loans.length > 0;
   for (const l of a.loans) if (l.nextDue) for (let k = 0; k < 12; k++) {

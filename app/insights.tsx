@@ -25,7 +25,7 @@ export default function Insights() {
         <T muted>≈ {money(s.perDay, f)} per day until your next income on {fmtDate(s.nextIncomeDate)} ({s.daysToIncome} days)</T>
         <Divider />
         <Row title="Spendable balance" right={<Amount value={s.liquid} />} /><Row title="Bills & EMIs before next income" right={<Amount value={-s.dueBeforeIncome} />} /><Row title="Sinking fund to hold (periodic costs)" right={<Amount value={-s.sinking} />} />
-        <T v="caption" muted>Exclude savings accounts in Settings → Safe-to-spend to keep reserves out of this number.</T>
+        <T v="caption" muted>Exclude savings accounts in Settings, then Defaults to keep reserves out of this number.</T>
       </Card>
 
       <SectionTitle>Cash-flow forecast</SectionTitle>
@@ -48,7 +48,7 @@ export default function Insights() {
       </Card>
 
       <SectionTitle>Unusual spending (last 30 days)</SectionTitle>
-      <Card>{d.anomalies.length === 0 ? <T muted>Nothing unusual. 👍</T> : d.anomalies.map((a, i) => <View key={a.tx.id || a.tx.row}>{i ? <Divider /> : null}<TxRow t={a.tx} rules={d.data.keywords} onPress={() => router.push(`/add?id=${a.tx.id}` as never)} /><T v="caption" color={c.warn}>{a.reason}</T></View>)}</Card>
+      <Card>{d.anomalies.length === 0 ? <T muted>Nothing unusual in the last 30 days.</T> : d.anomalies.map((a, i) => <View key={a.tx.id || a.tx.row}>{i ? <Divider /> : null}<TxRow t={a.tx} rules={d.data.keywords} onPress={() => router.push(`/add?id=${a.tx.id}` as never)} /><T v="caption" color={c.warn}>{a.reason}</T></View>)}</Card>
       {d.dupes.length ? (<><SectionTitle>Possible duplicates</SectionTitle><Card>{d.dupes.map((g, i) => <View key={i}><Row title={g[0]!.note || g[0]!.type} subtitle={`${g.length}× on ${fmtDate(g[0]!.date)}`} right={<Amount value={g[0]!.amount} />} onPress={() => router.push(`/add?id=${g[0]!.id}` as never)} /></View>)}</Card></>) : null}
 
       <SectionTitle>What-if: save a bit more</SectionTitle>
@@ -56,7 +56,7 @@ export default function Insights() {
         <Card style={{ gap: 10 }}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{d.goals.map((g) => <Chip key={g.row} label={g.name} selected={g.row === goal?.row} onPress={() => setGoalRow(g.row)} />)}</View>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}><Button title="−500" variant="soft" onPress={() => setExtra(Math.max(0, extra - 500))} /><View style={{ alignItems: 'center' }}><T v="caption" muted>extra per month</T><Amount value={extra} v="title" /></View><Button title="+500" variant="soft" onPress={() => setExtra(extra + 500)} /></View>
-          {wi ? <T>{wi.monthsNow ? `Now: ${wi.monthsNow} months` : 'No plan set'} → with extra: <T v="headline" color={c.income}>{wi.monthsWith ?? '-'} months</T>{wi.monthsNow && wi.monthsWith ? ` (${wi.monthsNow - wi.monthsWith} sooner)` : ''}</T> : null}
+          {wi ? <T>{wi.monthsNow ? `Now: ${wi.monthsNow} months` : 'No plan set'} With the extra saving: <T v="headline" color={c.income}>{wi.monthsWith ?? '-'} months</T>{wi.monthsNow && wi.monthsWith ? ` (${wi.monthsNow - wi.monthsWith} sooner)` : ''}</T> : null}
         </Card>)}
     </Screen>
   );

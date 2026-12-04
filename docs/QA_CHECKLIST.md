@@ -42,3 +42,31 @@ Tick each item. Note the result of anything that fails (screenshot + what you ex
 - [ ] Fill a table to capacity (e.g. 12 accounts): friendly "No free rows" message.
 - [ ] Very long note / Bangla text in a note saves and shows correctly.
 - [ ] Slow network: no frozen screens; errors show as toasts.
+
+## Added in this release
+**Sign-in and Sheet reuse**
+- [ ] Sign out (Settings), then Continue with Google with the same account: it resumes the SAME Sheet (check there is only one in Drive).
+- [ ] Clear the app's data (phone Settings > Apps > FinTrack > Storage), reinstall-like start, sign in again: the app finds your Sheet in Drive instead of offering to create one.
+- [ ] With no Sheet in Drive, you are asked before a new one is created.
+- [ ] After a week (or revoke access at myaccount.google.com/permissions then reopen) the "Welcome back" screen appears; signing in resumes with no new Sheet.
+- [ ] Sign in with a different Google account while expired: you are warned it is a different account.
+**Look and feel**
+- [ ] Every screen (including sign-in and wizard) is dark by default; Light, Auto and Black work from Settings; accent colours apply.
+- [ ] No emoji anywhere; category, account and payment icons look right; text size Large/Extra large does not cut off text.
+- [ ] Simple mode: tabs reduce, big buttons on Home, advanced pages hidden from More but reachable via search.
+**Search and pages**
+- [ ] Search icon on every page; "salary" opens Income, "bank charge" opens Periodic costs, "notification" opens Alerts; transactions and accounts are found.
+- [ ] Income page: add a salary item, see Expected, Next payday on Home, and Received after you record income with note "Salary".
+- [ ] Calendar shows pay days, bills, EMIs, maturities; Net worth adds up.
+**Alerts**
+- [ ] Turn notifications on, grant permission, send the test notification.
+- [ ] Create "Cash goes below" an amount above the balance: you get one notification, not repeats. Raise the balance above it then lower it again: it notifies again.
+- [ ] Bill reminder arrives 2 days before a due item (set a bill due in 2-3 days).
+- [ ] Close the app, change nothing, wait about an hour with the phone idle: no crash (background check is best effort).
+**Data safety**
+- [ ] Rename an account used by transactions: you are offered "Update everywhere", and old rows change in the Sheet.
+- [ ] Delete a used category: warning shows the count.
+- [ ] Offline: add 2 entries, close the app, reopen offline: both still show; online: they sync once.
+- [ ] Edit the same entry in the Sheet and the app offline: Sync status offers Keep mine / Keep Sheet's.
+- [ ] Settings > Delete data on this phone and sign out: app returns to sign-in; Sheet still exists in Drive.
+- [ ] Privacy screen on: recent-apps preview is blank and screenshots are blocked.

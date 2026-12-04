@@ -4,35 +4,39 @@
 Expo SDK 58 + React Native + TypeScript (strict) + expo-router. **No backend, no database**: all finance data lives in the user's Google Sheet; the app talks to Google's Sheets/Drive REST APIs directly. The Sheet layout is a contract (`docs/SHEET_SCHEMA.md`, `src/schema/sheetSchema.ts`) - the Sheet must stay fully usable without the app.
 
 ## 2. Status: what is built vs not
-Verified here: type-check clean; Android JS bundle builds with Metro (`npm run bundle-check`); domain maths match the real Sheet formulas (`npm run parity`, 185 transactions + investments, loans, goals, budgets, recurring); parsers (`test:parse`); the Sheet write layer against an in-memory fake sheet incl. conflicts and "never write formula columns" (`test:slots`); Sheet Doctor anchors match the real template.
-**NOT verified (needs a phone + your Google account):** OAuth login, Drive upload/conversion of the template, real Sheets API calls, biometric lock, share sheet, visual polish on devices. Run `docs/QA_CHECKLIST.md`.
+Verified without a device: type-check clean; Android JS bundle (`npm run bundle-check`); native Android project generation with all config plugins (`expo prebuild`); domain maths equal the real Sheet formulas (`npm run parity`: 185 transactions, investments, loans, goals, budgets, recurring); parsers; Sheet write layer against an in-memory fake sheet (formula columns never written, conflicts, capacity); offline-overlay, rename cascade, error mapping, version-aware capacity (`test:pending`); alert rules, calendar, income, calculators, search, icon validity (`test:domain`); Sheet Doctor anchors match the real template; website pages checked in a headless browser.
+**NOT verified (needs a phone + your Google account):** OAuth sign-in, Drive upload and conversion of the template, real Sheets API calls, notifications and the background task on real Android, biometric lock, share sheet, visual polish on devices. Run `docs/QA_CHECKLIST.md`.
 
 | Area | Built | Not built / limits |
 |---|---|---|
-| Connect | Google sign-in (PKCE), create from template, connect by URL, Sheet Doctor check | `picker` (drive.file-only) mode is a stub; no automatic repair/migration of old sheets |
-| Transactions | add/edit/delete/duplicate, undo, search, filters, offline queue, conflict errors, quick entry, SMS paste parser, quick templates | no swipe gestures / bulk select, no CSV import, no receipts, no auto-post of recurring (manual Log buttons) |
-| Plan | budgets, recurring, **periodic costs planner (sinking fund)**, regular costs quick-log, investments, loans, goals, accounts + reconcile, categories/payments/keywords editors | offline queue covers transactions only (other tables need connection); no loan amortisation screen (function exists in `domain/loans.ts`) |
-| Reports | month/quarter/year/fiscal/90-day, income vs expense, net savings, category donut + drill-down, category trends, heatmap, weekday, payment mix, repeat spends, balance trend, CSV export | no PDF/PNG export, no Sankey, charts have no tap-scrub tooltips |
-| Insights | safe-to-spend, 30/60/90-day forecast, health score, anomalies, duplicates, what-if | what-if only for goals |
-| Settings | theme/accent/density, lakh-crore, Bangla digits, hide amounts, fiscal start, defaults, Sheet rules, app lock, cache clear, sign out | no push notifications/reminders; Bangla is digits only (UI text English); preferences are on-device (not synced via `_App` sheet yet) |
-| Quality | strict TS, accessibility labels/roles, dark mode | no app icon/splash assets (Expo defaults), no Jest/UI tests, no crash reporting (by design: no third parties) |
+| Connect | Continue with Google, reuse remembered or Drive-found Sheet, choose among several, create only if none, connect by link, session-expired screen, Sheet Doctor | Picker (drive.file-only) mode, in-app Sheet repair/upgrade |
+| Transactions | add/edit/delete/duplicate/undo, search/filters, offline queue shown after restart, conflict review screen, quick entry, SMS paste parser, templates, rename cascade | swipe/bulk edit, CSV import, receipts, auto-post recurring |
+| Plan | monthly money plan, budgets (grouped, icons), recurring, periodic costs planner, regular-cost quick log, investments, loans, goals, accounts + reconcile, categories with icons/colours, income and salary page, money calendar, net worth | amortisation screen UI (function exists), IOU tracker |
+| Reports and insights | month/quarter/year/fiscal/90-day, charts, heatmap, CSV export; safe-to-spend, forecast, health score, anomalies, duplicates, what-if | PDF/PNG export, chart tooltips |
+| Alerts | rule builder (13 trigger types), scheduled reminders, condition checks on sync + background task, test notification | exact timing of background checks depends on Android battery rules |
+| Customisation | Simple/Standard/Advanced, dark/light/auto/black, 6 accents, text size, density, haptics, lakh-crore, decimals, Bangla digits, fiscal start, defaults, privacy screen, app lock | Bangla text translation, prefs not synced across devices |
+| Help | search, About, Help/FAQ, Money basics, Privacy and terms, calculators, setup wizard | |
+| Release | logo and all icons, splash, notification icon, EAS profiles, Play and Google verification guides, website | device QA, store screenshots (you) |
 
 ## 3. Commands
-`npm test` (all logic tests) - `npm run typecheck` - `npm run bundle-check` - `npx expo start --dev-client` - `eas build -p android --profile development`
+`npm test` (all logic tests: parity, parse, slots, pending, domain) - `npm run typecheck` - `npm run bundle-check` - `npx expo start --dev-client` - `eas build -p android --profile development`
 
 ## 4. Architecture map
 ```
-app/                       expo-router screens: (tabs)/{index,transactions,plan,reports,more}, add (modal), entity/[kind], budgets, periodic, insights, settings, doctor, connect
+app/                       expo-router screens: (tabs)/{index,transactions,plan,reports,more}, add (modal), entity/[kind], budgets, periodic, insights, income, calendar, networth, alerts, tools, learn, help, about, legal, sync, search, welcome, settings, doctor, connect
 src/schema/sheetSchema.ts  THE sheet contract: tabs, table ranges, which columns are writable, anchor headers
 src/services/google/       auth.ts (OAuth+SecureStore) - sheetsApi.ts (fetch+retry) - errors.ts (types) - driveTemplate.ts (create from template)
 src/services/sheet/        slotTable.ts (generic fixed-capacity table CRUD) - codecs.ts (row<->entity) - repository.ts (loadAll, Sheet Doctor)
 src/services/sync/         offlineQueue.ts (persisted write queue, idempotent via Entry ID)
-src/domain/                pure logic mirroring Sheet formulas: aggregate, recurring, investments, loans, budget(+goals), insights, reports, parse
-src/state/                 session (sheet id), prefs (UI prefs), data (React Query + actions), derived (everything screens need)
-src/ui/                    primitives, fields, sheet (bottom sheet), charts (react-native-svg), toast
+src/domain/                pure logic mirroring Sheet formulas: aggregate, recurring, investments, loans, budget(+goals), insights, reports, parse; plus alerts, calendar, income, calc, search, pending, rename, categoryMeta
+src/state/                 session (sheet pointer), prefs (UI prefs), alerts (rules), data (React Query + actions), buildDerived (pure) + derived (hook)
+src/ui/                    primitives, Icon, Logo, fields, sheet, charts (react-native-svg), toast, SessionExpired, ErrorBoundary
 src/features/              entities.ts (declarative config for 8 CRUD sections), common.tsx
 __tests__/                 parity.ts, parse.ts, slotTable.ts (+ fixtures)
-assets/template/           the clean Sheet template (xlsx) that new users get
+assets/template/           the clean Sheet template v1.2 (xlsx) that new users get
+assets/brand/              logo SVGs (docs/tools/make_assets.py regenerates every icon and store graphic)
+store/                     Play icon and feature graphic
+docs/template_builder/     build.py that generates the template (CLEAN=1 for the clean one)
 ```
 Data flow: screen -> `useDerived()` (cached `loadAll()`: ONE batch request for all tables) -> pure domain functions. Writes: transactions -> optimistic cache + `offlineQueue` -> `SlotTable` -> Sheets API; other tables -> `useTable()` -> `SlotTable` -> refresh.
 
@@ -52,19 +56,19 @@ Data flow: screen -> `useDerived()` (cached `loadAll()`: ONE batch request for a
 
 ## 7. Roadmap (priority order) + ready-to-paste AI prompts
 Always start the prompt with: *"Read AGENTS.md and docs/DEVELOPER_GUIDE.md first. Follow the golden rules. Run `npm test`, `npm run typecheck` and `npm run bundle-check` before finishing."*
-1. **Fix whatever fails in QA.** Prompt: "Here are my QA failures: <paste>. Fix root causes, add tests."
-2. **Local notifications:** "Add expo-notifications reminders for recurring items due, investment maturities, budget exceeded and a weekly digest, scheduled from `useDerived()` data, with a Settings screen to choose which and when. No server."
-3. **Swipe + bulk actions:** "Add react-native-gesture-handler swipe left=delete(with undo)/right=edit on transaction rows and a multi-select mode with bulk delete/change category."
-4. **Recurring auto-post inbox:** "When a recurring item is due, show it in a 'Due today' inbox on Home with Confirm/Skip; Confirm creates a transaction. Never post silently."
-5. **Loan screen:** "Add a loan detail screen using `amortization()` with schedule table and an extra-payment simulator."
-6. **Statement CSV import:** "Import a bank/bKash CSV with column mapping, dedupe against existing transactions (date+amount+note), preview before writing."
-7. **Preferences sync:** "Sync `usePrefs` (except secrets) to `_App` sheet rows `pref.*` (row 6+), last-write-wins."
-8. **Picker mode (least privilege):** "Implement Google Picker in a WebView so `EXPO_PUBLIC_ACCESS_MODE=picker` can connect existing sheets with only the drive.file scope."
-9. **Sheet Doctor repair + capacity expansion** via `spreadsheets:batchUpdate`.
-10. **Exports:** PDF/PNG reports with masked amounts (expo-print / react-native-view-shot).
-11. **Encrypt the offline cache** (key in SecureStore) or move to expo-sqlite with encryption.
-12. **Bangla UI text** (i18n), charts with scrub tooltips (Skia), app icon/splash, store listing.
-13. **Real UI tests** (jest-expo + Testing Library) for the add flow and entity screens.
+1. **Fix whatever fails in device QA.** Prompt: "Here are my QA failures: <paste>. Fix root causes, add tests."
+2. **Swipe + bulk actions:** react-native-gesture-handler swipe (left delete with undo, right edit) and multi-select bulk delete / change category.
+3. **Recurring auto-post inbox:** due items appear in a "Due today" list on Home with Confirm/Skip; Confirm creates the transaction. Never post silently.
+4. **Statement CSV import:** column mapping, dedupe by date+amount+note, preview before writing.
+5. **Google Picker mode** so `EXPO_PUBLIC_ACCESS_MODE=picker` works with only the drive.file scope (can remove the sensitive `spreadsheets` scope).
+6. **Sheet Doctor repair + upgrade** via `spreadsheets:batchUpdate` (add `_App`, expand capacity, upgrade v1.1 to v1.2).
+7. **IOU tracker** (money lent / borrowed): new template tab + codec + entity screen + alerts trigger (follow "Add a new section").
+8. **Preferences and categories sync** through the `_App` sheet (`pref.*` rows).
+9. **Loan detail screen** with `amortization()` and an extra-payment simulator.
+10. **Exports:** PDF/PNG reports with masked amounts.
+11. **Encrypt the offline cache** (key in SecureStore) or use expo-sqlite with encryption.
+12. **Bangla UI text** (i18n), charts with tap tooltips, widgets.
+13. **UI tests** (jest-expo + Testing Library) for add flow, connect flow and entity screens.
 
 ## 8. Troubleshooting
 - *Sign-in loops / "redirect_uri_mismatch":* package name, SHA-1 and client ID must match; rebuild after changing `.env` (the scheme is baked in at build time).

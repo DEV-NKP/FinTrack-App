@@ -31,7 +31,7 @@ export async function createSheetFromTemplate(title = 'Finance Tracker Pro'): Pr
   const b64 = await templateBase64();
   const body =
     `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n` +
-    JSON.stringify({ name: title, mimeType: SHEETS_MIME }) +
+    JSON.stringify({ name: title, mimeType: SHEETS_MIME, appProperties: { fintrack: '1', templateVersion: CONFIG.template.version } }) +
     `\r\n--${boundary}\r\nContent-Type: ${XLSX_MIME}\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64}\r\n--${boundary}--`;
 
   const file = await gfetch<{ id: string; webViewLink?: string }>(

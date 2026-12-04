@@ -21,9 +21,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {children}
       {t ? (
         <View pointerEvents="box-none" style={{ position: 'absolute', left: space.lg, right: space.lg, bottom: 96 }}>
-          <View accessibilityLiveRegion="polite" style={{ backgroundColor: t.o?.tone === 'error' ? c.expense : '#1B1F3B', borderRadius: radius.md, padding: space.lg, flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-            <T color="#FFFFFF" style={{ flex: 1 }}>{t.m}</T>
-            {t.o?.actionLabel ? <Pressable onPress={() => { t.o?.onAction?.(); setT(null); }}><T v="headline" color="#FFD166">{t.o.actionLabel}</T></Pressable> : null}
+          <View accessibilityLiveRegion="polite" style={{ backgroundColor: t.o?.tone === 'error' ? c.expense : c.surfaceAlt, borderWidth: 1, borderColor: c.border, borderRadius: radius.md, padding: space.lg, flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+            <T color={t.o?.tone === 'error' ? '#FFFFFF' : c.text} style={{ flex: 1 }}>{t.m}</T>
+            {t.o?.actionLabel ? <Pressable onPress={() => { t.o?.onAction?.(); setT(null); }}><T v="headline" color={c.accent}>{t.o.actionLabel}</T></Pressable> : null}
           </View>
         </View>
       ) : null}
