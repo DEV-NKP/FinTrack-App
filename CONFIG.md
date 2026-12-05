@@ -1,5 +1,10 @@
 # FinTrack
 Expo + TypeScript Android/iOS app whose **only storage is your own Google Sheet**. No server, no database, no ads.
+Generate Preview APK:
+npx expo install --check
+npx expo-doctor
+eas build -p android --profile preview --clear-cache
+
 
 Read in this order:
 1. `docs/SETUP_AND_LAUNCH.md` - what you must do (Google Cloud, build, first run)
