@@ -31,7 +31,7 @@ interface StoredTokens { accessToken: string; refreshToken?: string; expiresAt: 
 
 const clientId = (): string => {
   const id = Platform.OS === 'ios' ? CONFIG.google.iosClientId : CONFIG.google.androidClientId;
-  if (!id) throw new Error('Missing Google OAuth client id. See .env.example and docs/OPENCODE.md.');
+  if (!id) throw new Error('Missing Google OAuth client id. See .env.example and docs/SETUP_AND_LAUNCH.md.');
   return id;
 };
 /** Google native clients require the reversed client id as URL scheme. */

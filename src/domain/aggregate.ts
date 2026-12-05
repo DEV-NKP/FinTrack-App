@@ -3,7 +3,7 @@ import { AccountDef, KeywordRule, Transaction } from '@/types';
 
 /**
  * Local report maths. MUST match the sheet formulas (Transactions I:K, Accounts, Summary).
- * Parity tests compare these against the recalculated template (see docs/OPENCODE.md Phase 2).
+ * Parity tests compare these against the recalculated template (run `npm run parity`).
  */
 export function resolveCategory(t: Pick<Transaction, 'type' | 'category' | 'note'>, rules: KeywordRule[]): string {
   if (t.type === 'Transfer') return 'Transfer';

@@ -1,7 +1,31 @@
+# dependencies / build
 node_modules/
 .expo/
 dist/
-.env
+web-build/
 android/
 ios/
+/tmp-export/
+
+# secrets - NEVER commit these
+.env
+.env.*
+!.env.example
 *.keystore
+*.jks
+*.p8
+*.p12
+*.key
+*.pem
+*.mobileprovision
+google-services.json
+GoogleService-Info.plist
+*service-account*.json
+credentials.json
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log

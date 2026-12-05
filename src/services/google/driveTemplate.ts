@@ -24,7 +24,7 @@ async function templateBase64(): Promise<string> {
  * Creates a NEW Google Sheet in the user's Drive from the bundled template.
  * Drive converts the .xlsx to a native Google Sheet, so formulas, dropdowns, conditional
  * formats and charts are identical to the template the app expects.
- * NOTE: verify conversion on a real device (docs/OPENCODE.md Phase 1 acceptance test).
+ * NOTE: verify conversion on a real device (docs/QA_CHECKLIST.md, "Connect & Sheet").
  */
 export async function createSheetFromTemplate(title = 'Finance Tracker Pro', profileName?: string): Promise<{ id: string; url: string }> {
   const boundary = 'fintrack_' + Math.random().toString(36).slice(2);

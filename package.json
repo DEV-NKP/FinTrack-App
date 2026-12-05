@@ -63,5 +63,15 @@
   "devDependencies": {
     "@types/node": "^26.6.11",
     "tsx": "^4.23.15"
+  },
+  "license": "AGPL-3.0-only",
+  "author": "Niloy Kanti Paul (https://dev-nkp.github.io/)",
+  "homepage": "https://getfintrack.pages.dev/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/DEV-NKP/FinTrack-App.git"
+  },
+  "bugs": {
+    "url": "https://github.com/DEV-NKP/FinTrack-App/issues"
   }
 }

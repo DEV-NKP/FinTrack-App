@@ -1,10 +1,26 @@
 # Getting FinTrack's Google sign-in verified
 
+## Quick path (do these in order)
+1. **Own a domain and host the site on it.** Google requires the homepage, privacy policy and terms to be on a *verified domain you own*, and the privacy policy must be on the same domain as the homepage. A shared host name such as `getfintrack.pages.dev` may be rejected because you cannot prove ownership of `pages.dev`; the safest route is a custom domain (about 10 USD a year) attached to your Cloudflare Pages project (Pages > Custom domains). Use it for `/`, `/privacy`, `/terms`, `/delete-data`.
+2. **Verify the domain in [Google Search Console](https://search.google.com/search-console)** (Domain property, DNS TXT record) with the same Google account that owns the Cloud project.
+3. **Cloud Console > Google Auth Platform > Branding:** app name FinTrack, logo (`store/play-icon-512.png`), support email, homepage, privacy policy and terms links, authorized domain (your domain), developer contact email.
+4. **Data Access:** add exactly the scopes the app requests: `openid`, `email`, `profile`, `.../auth/drive.file`, `.../auth/spreadsheets`. Fill in the justification text below for each.
+5. **Audience:** change Publishing status from *Testing* to **In production** (Publish app). While in Testing, only listed test users (max 100) can sign in and Google expires their refresh tokens after about 7 days, which is why the app asks for a fresh sign-in weekly.
+6. **Record the demo video** (unlisted YouTube link): on a real phone, show the app, tap Continue with Google, show the **entire consent screen** with the FinTrack name and the requested permissions, grant access, then show the app creating/reading the Sheet and adding a transaction that appears in Google Sheets. Narrate or add captions in English.
+7. **Verification Center > Submit for verification:** paste the justifications, the video link and confirm policy compliance. Answer the reviewer's emails quickly (they use your project contact email). Sensitive-scope review typically takes a few business days to a few weeks.
+8. When approved, the "unverified app" screen and the 100-user cap go away. Do not change scopes afterwards without re-verifying.
+
+**Narrower-scope option.** Google asks for the narrowest scopes that work. `spreadsheets` is a *sensitive* scope (review and video required). `drive.file` alone is non-sensitive, but then the app can only open Sheets it created or the user picked with Google Picker, so "paste any Sheet link" and "add an existing Sheet as a profile" would stop working until Picker is built. Keep `spreadsheets` unless you are willing to give those up; justify it as "connect the user's existing tracker Sheet, including one made before installing the app".
+
+Android clients have no separate publishing status: verification applies to the whole Cloud project, so every client ID in it (Android debug, EAS, Play signing, iOS) is covered once the project is verified.
+
+---
+
 Until verification is done, Google shows "Google hasn't verified this app" and caps the app at 100 test users. Verification removes that warning and the cap. Review times vary (days to several weeks), so start early.
 Everything below is my best understanding of Google's current process. Google's Cloud Console wording changes, so follow its on-screen checklist and treat this as your preparation list.
 
 ## What you need before you apply
-1. **A domain you own** (for example fintrack-app.com). Free subdomains (github.io, netlify.app, pages.dev) are usually not accepted as the app's domain.
+1. **A domain you own** (see Quick path, step 1).
 2. **The website live on that domain** (folder `website/`, see `website/README.md`):
    - Homepage: `https://getfintrack.pages.dev/` explains what the app does.
    - Privacy policy: `https://getfintrack.pages.dev/privacy` (linked from the homepage footer, includes the Limited Use statement).
