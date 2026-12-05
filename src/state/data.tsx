@@ -5,7 +5,7 @@ import { NetworkError } from '@/services/google/sheetsApi';
 import { SheetRepository } from '@/services/sheet/repository';
 import { applyPending } from '@/domain/pending';
 import { friendlyError } from '@/services/google/errors';
-import { enqueue, flush, getQueueState } from '@/services/sync/offlineQueue';
+import { enqueue, flush, pendingFor } from '@/services/sync/offlineQueue';
 import { NewTransaction } from '@/types';
 import { useToast } from '@/ui/toast';
 import { useSession } from './session';
@@ -13,7 +13,9 @@ import { useSession } from './session';
 export type AppData = Awaited<ReturnType<SheetRepository['loadAll']>>;
 const repos = new Map<string, SheetRepository>();
 export const getRepo = (id: string, version?: string | null): SheetRepository => { const k = `${id}@${version ?? ''}`; let r = repos.get(k); if (!r) { r = new SheetRepository(id, version ?? undefined); repos.set(k, r); } return r; };
+/** Offline copy, kept separately for every profile so switching profiles never shows another person's numbers. */
 export const CACHE_KEY = 'fintrack.cache.v1';
+export const cacheKeyFor = (sheetId: string): string => `${CACHE_KEY}.${sheetId}`;
 export const useRepo = (): SheetRepository | null => { const id = useSession((s) => s.spreadsheetId); const v = useSession((s) => s.templateVersion); return useMemo(() => (id ? getRepo(id, v) : null), [id, v]); };
 
 /** Loads everything in one request. Falls back to the last on-device snapshot when offline. */
@@ -25,13 +27,13 @@ export function useData() {
       try {
         const d = await repo!.loadAll();
         d.transactions = await repo!.ensureEntryIds(d.transactions);
-        void AsyncStorage.setItem(CACHE_KEY, JSON.stringify({ id: repo!.spreadsheetId, d }));
-        return { ...d, transactions: applyPending(d.transactions, getQueueState().pending) };
+        void AsyncStorage.setItem(cacheKeyFor(repo!.spreadsheetId), JSON.stringify({ id: repo!.spreadsheetId, d }));
+        return { ...d, transactions: applyPending(d.transactions, pendingFor(repo!.spreadsheetId).pending) };
       } catch (e) {
         if (e instanceof NetworkError) {
-          const raw = await AsyncStorage.getItem(CACHE_KEY);
+          const raw = await AsyncStorage.getItem(cacheKeyFor(repo!.spreadsheetId)) ?? await AsyncStorage.getItem(CACHE_KEY);
           const c = raw ? (JSON.parse(raw) as { id: string; d: AppData }) : null;
-          if (c && c.id === repo!.spreadsheetId) return { ...c.d, transactions: applyPending(c.d.transactions, getQueueState().pending) };
+          if (c && c.id === repo!.spreadsheetId) return { ...c.d, transactions: applyPending(c.d.transactions, pendingFor(repo!.spreadsheetId).pending) };
         }
         throw e;
       }
@@ -53,18 +55,18 @@ export function useTxActions() {
 
   const add = useCallback(async (tx: NewTransaction) => {
     patch((d) => ({ ...d, transactions: [...d.transactions, { ...tx, row: -Date.now() }] }));
-    await enqueue({ kind: 'tx.add', tx }); await sync();
-  }, [patch, sync]);
+    await enqueue({ kind: 'tx.add', tx }, repo?.spreadsheetId); await sync();
+  }, [patch, sync, repo?.spreadsheetId]);
   const update = useCallback(async (tx: NewTransaction) => {
     patch((d) => ({ ...d, transactions: d.transactions.map((t) => (t.id === tx.id ? { ...t, ...tx } : t)) }));
-    await enqueue({ kind: 'tx.update', txId: tx.id, tx }); await sync();
-  }, [patch, sync]);
+    await enqueue({ kind: 'tx.update', txId: tx.id, tx }, repo?.spreadsheetId); await sync();
+  }, [patch, sync, repo?.spreadsheetId]);
   const remove = useCallback(async (tx: NewTransaction) => {
     patch((d) => ({ ...d, transactions: d.transactions.filter((t) => t.id !== tx.id) }));
-    await enqueue({ kind: 'tx.delete', txId: tx.id });
+    await enqueue({ kind: 'tx.delete', txId: tx.id }, repo?.spreadsheetId);
     toast('Transaction deleted', { actionLabel: 'Undo', onAction: () => { void add(tx); } });
     await sync();
-  }, [patch, sync, toast, add]);
+  }, [patch, sync, toast, add, repo?.spreadsheetId]);
   return { add, update, remove, sync };
 }
 

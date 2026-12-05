@@ -11,10 +11,11 @@ import { fmtDate, pct, relativeDays } from '@/lib/format';
 import { friendlyError } from '@/services/google/errors';
 import { useDerived } from '@/state/derived';
 import { usePrefs } from '@/state/prefs';
+import { useSession } from '@/state/session';
 import { space } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 import { Icon, IconBadge } from '@/ui/Icon';
-import { Logo } from '@/ui/Logo';
+import { ProfileButton } from '@/ui/ProfileSwitcher';
 import { Amount, Banner, Button, Card, Divider, EmptyState, IconButton, Pill, ProgressBar, Row, Screen, SectionTitle, Skeleton, T } from '@/ui/primitives';
 import { Ring, Sparkline } from '@/ui/charts';
 
@@ -23,8 +24,8 @@ const greeting = () => { const h = new Date().getHours(); return h < 5 ? 'Good n
 export default function Home() {
   const { c } = useTheme(); const router = useRouter(); const go = (p: string) => router.push(p as never); const cs = useCatStyle();
   const { d, isLoading, error, refetch, isRefetching } = useDerived();
+  const profiles = useSession((x) => x.profiles); const activeId = useSession((x) => x.activeProfileId); const activeProfile = profiles.find((p) => p.id === activeId);
   const { hideAmounts, set, mode } = usePrefs(); const simple = mode === 'simple';
-  const head = <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Logo size={34} /><T v="headline">FinTrack</T></View>;
   if (isLoading || !d) {
     const fe = error ? friendlyError(error) : null;
     return <Screen title="FinTrack">{fe ? <EmptyState icon="cloud-off-outline" title={fe.title} body={fe.message} action={<Button title="Try again" onPress={() => void refetch()} />} /> : <><Skeleton h={150} /><Skeleton /><Skeleton /></>}</Screen>;
@@ -41,8 +42,8 @@ export default function Home() {
     </Pressable>
   );
   return (
-    <Screen title={`${greeting()}`} subtitle="Here is your money today" onRefresh={() => void refetch()} refreshing={isRefetching}
-      action={<><View style={{ marginRight: 4 }}>{head}</View><IconButton icon={hideAmounts ? 'eye-off-outline' : 'eye-outline'} label={hideAmounts ? 'Show amounts' : 'Hide amounts'} onPress={() => set({ hideAmounts: !hideAmounts })} /></>}>
+    <Screen title={`${greeting()}`} subtitle={profiles.length > 1 && activeProfile ? `${activeProfile.name}'s money today` : 'Here is your money today'} onRefresh={() => void refetch()} refreshing={isRefetching}
+      action={<><ProfileButton /><IconButton icon={hideAmounts ? 'eye-off-outline' : 'eye-outline'} label={hideAmounts ? 'Show amounts' : 'Hide amounts'} onPress={() => set({ hideAmounts: !hideAmounts })} /></>}>
       <SyncBanner />
       <Card tint={c.primary} style={{ gap: 6, borderWidth: 0 }}>
         <T v="caption" color={c.onPrimary} style={{ opacity: 0.85 }}>{simple ? 'MONEY YOU HAVE' : 'NET WORTH'}</T>

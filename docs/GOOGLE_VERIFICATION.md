@@ -6,9 +6,9 @@ Everything below is my best understanding of Google's current process. Google's 
 ## What you need before you apply
 1. **A domain you own** (for example fintrack-app.com). Free subdomains (github.io, netlify.app, pages.dev) are usually not accepted as the app's domain.
 2. **The website live on that domain** (folder `website/`, see `website/README.md`):
-   - Homepage: `https://YOUR-DOMAIN/` explains what the app does.
-   - Privacy policy: `https://YOUR-DOMAIN/privacy.html` (linked from the homepage footer, includes the Limited Use statement).
-   - Terms: `https://YOUR-DOMAIN/terms.html`.
+   - Homepage: `https://getfintrack.pages.dev/` explains what the app does.
+   - Privacy policy: `https://getfintrack.pages.dev/privacy` (linked from the homepage footer, includes the Limited Use statement).
+   - Terms: `https://getfintrack.pages.dev/terms`.
 3. **Domain ownership verified** in Google Search Console (add the domain as a property and verify by DNS record). Use the same Google account that owns the Cloud project.
 4. **Google Cloud project set up**: Sheets API and Drive API enabled, OAuth consent screen filled in.
 5. **Logo**: upload `store/play-icon-512.png` (resize to 120x120 if asked). It is the same logo as the app.
@@ -17,10 +17,10 @@ Everything below is my best understanding of Google's current process. Google's 
 - **App name:** FinTrack
 - **User support email / developer contact:** your real email (same one on the website).
 - **App logo:** the FinTrack icon.
-- **App home page:** `https://YOUR-DOMAIN/`
-- **Privacy policy link:** `https://YOUR-DOMAIN/privacy.html`
-- **Terms of service link:** `https://YOUR-DOMAIN/terms.html`
-- **Authorized domains:** `YOUR-DOMAIN` (the bare domain).
+- **App home page:** `https://getfintrack.pages.dev/`
+- **Privacy policy link:** `https://getfintrack.pages.dev/privacy`
+- **Terms of service link:** `https://getfintrack.pages.dev/terms`
+- **Authorized domains:** `getfintrack.pages.dev` (note: pages.dev is a shared domain - Google may ask you to verify ownership in Search Console, or you may need a custom domain).
 - **Publishing status:** move from Testing to **In production**, then submit for verification.
 
 ## Scopes to declare (Data Access)

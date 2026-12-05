@@ -1,8 +1,9 @@
 import * as Haptics from 'expo-haptics';
-import { useRouter } from 'expo-router';
+import { useRouter, useSegments } from 'expo-router';
 import React from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleProp, Text as RNText, TextStyle, View, ViewStyle } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ActivityIndicator, Pressable, RefreshControl, StyleProp, Text as RNText, TextStyle, View, ViewStyle } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { KeyboardAvoid, KScrollView } from '@/lib/keyboard';
 import { money, MoneyOpts } from '@/lib/format';
 import { useFormatPrefs, usePrefs } from '@/state/prefs';
 import { radius, space, type } from '@/theme/tokens';
@@ -108,7 +109,9 @@ export function Banner({ tone = 'info', title, body, action }: { tone?: 'info' |
 export function Screen({ title, subtitle, action, children, scroll = true, onRefresh, refreshing, back, noSearch }: {
   title?: string; subtitle?: string; action?: React.ReactNode; children: React.ReactNode; scroll?: boolean; onRefresh?: () => void; refreshing?: boolean; back?: () => void; noSearch?: boolean;
 }) {
-  const { c, pad } = useTheme(); const router = useRouter();
+  const { c, pad } = useTheme(); const router = useRouter(); const insets = useSafeAreaInsets(); const inTabs = (useSegments()[0] as string | undefined) === '(tabs)';
+  // Room under the content: tab bar + floating button on tab pages, otherwise just the phone's navigation bar.
+  const bottomPad = inTabs ? 150 + insets.bottom : 40 + insets.bottom;
   const head = title ? (
     <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.sm, gap: 4 }}>
       {back ? <IconButton icon="chevron-left" label="Go back" onPress={back} size={28} /> : null}
@@ -120,12 +123,14 @@ export function Screen({ title, subtitle, action, children, scroll = true, onRef
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: c.bg }}>
       {head}
-      {scroll ? (
-        <ScrollView contentContainerStyle={{ padding: space.lg, paddingTop: title ? space.sm : space.lg, gap: space.lg * pad, paddingBottom: 130 }} keyboardShouldPersistTaps="handled"
-          refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={c.primary} colors={[c.primary]} progressBackgroundColor={c.surface} /> : undefined}>
-          {children}
-        </ScrollView>
-      ) : <View style={{ flex: 1 }}>{children}</View>}
+      <KeyboardAvoid>
+        {scroll ? (
+          <KScrollView contentContainerStyle={{ padding: space.lg, paddingTop: title ? space.sm : space.lg, gap: space.lg * pad, paddingBottom: bottomPad }}
+            refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={c.primary} colors={[c.primary]} progressBackgroundColor={c.surface} /> : undefined}>
+            {children}
+          </KScrollView>
+        ) : <View style={{ flex: 1 }}>{children}</View>}
+      </KeyboardAvoid>
     </SafeAreaView>
   );
 }

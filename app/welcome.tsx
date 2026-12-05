@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ScrollView } from 'react-native';
+import { KeyboardAvoid, KScrollView } from '@/lib/keyboard';
 import { todayIso } from '@/lib/dates';
 import { useTable } from '@/state/data';
 import { useDerived } from '@/state/derived';
@@ -40,7 +40,7 @@ export default function Welcome() {
   };
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}>
-      <ScrollView contentContainerStyle={{ padding: space.xl, gap: space.lg, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
+      <KeyboardAvoid><KScrollView contentContainerStyle={{ padding: space.xl, gap: space.lg, paddingBottom: 60 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Logo size={40} /><View style={{ flex: 1 }}><ProgressBar value={(step + 1) / 4} /></View><T v="caption" muted>{step + 1}/4</T></View>
 
         {step === 0 ? (<>
@@ -53,14 +53,14 @@ export default function Welcome() {
 
         {step === 1 ? (<>
           <T v="title">What do you have right now?</T><T muted>Enter the money currently in each account. Leave zero for accounts you do not use.</T>
-          {!d ? <Skeleton h={200} /> : d.data.accounts.map((a) => <NumberField key={a.row} label={a.name} value={open[a.row] ?? a.opening} onChange={(n) => setOpen((o) => ({ ...o, [a.row]: n }))} />)}
+          {!d ? <Skeleton h={200} /> : d.data.accounts.map((a) => <NumberField opsBar key={a.row} label={a.name} value={open[a.row] ?? a.opening} onChange={(n) => setOpen((o) => ({ ...o, [a.row]: n }))} />)}
           <Button title="Continue" onPress={() => void saveBalances()} loading={busy} /><Button title="Skip for now" variant="ghost" onPress={() => setStep(2)} />
         </>) : null}
 
         {step === 2 ? (<>
           <T v="title">Do you have a regular income?</T><T muted>Salary, pension, pocket money or rent. FinTrack will show your next payday and plan around it.</T>
           <TextField label="What is it called?" value={sal.name} onChangeText={(v) => setSal({ ...sal, name: v })} />
-          <NumberField label="Amount each time" value={sal.amount} onChange={(n) => setSal({ ...sal, amount: n })} />
+          <NumberField opsBar label="Amount each time" value={sal.amount} onChange={(n) => setSal({ ...sal, amount: n })} />
           <SelectField label="How often?" value={sal.frequency} options={['Weekly', 'Monthly', 'Quarterly', 'Half-yearly', 'Yearly']} onChange={(v) => setSal({ ...sal, frequency: v })} />
           <DateField label="Next pay date" value={sal.date} onChange={(v) => setSal({ ...sal, date: v })} />
           <SelectField label="Paid into" value={sal.account} options={d?.data.accounts.map((a) => a.name) ?? []} onChange={(v) => setSal({ ...sal, account: v })} />
@@ -75,7 +75,7 @@ export default function Welcome() {
           </Card>
           <Button big title="Start using FinTrack" onPress={done} />
         </>) : null}
-      </ScrollView>
+      </KScrollView></KeyboardAvoid>
     </SafeAreaView>
   );
 }

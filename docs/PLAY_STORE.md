@@ -62,7 +62,7 @@ FinTrack asks for Google permission only to read and edit the tracker Sheet it u
 FinTrack is not financial advice. Interest and tax figures are estimates.
 ```
 **Category:** Finance · **Tags:** personal finance, budget, expense tracker, savings.
-**Contact email:** your support email · **Website:** your site · **Privacy policy URL:** `https://YOUR-DOMAIN/privacy.html`
+**Contact email:** your support email · **Website:** https://getfintrack.pages.dev/ · **Privacy policy URL:** `https://getfintrack.pages.dev/privacy`
 
 ## 4. Graphics (included in `store/`)
 - App icon 512x512: `store/play-icon-512.png`
@@ -79,7 +79,7 @@ FinTrack is not financial advice. Interest and tax figures are estimates.
 - **Financial features declaration:** declare **Personal finance management** (tracking). The app does not provide loans, trading, banking or payments.
 - **Data safety** (my conservative guidance; check against what the form asks): 
   - Data collected by the developer: **None** (no developer servers).
-  - If the form's definition counts data the app sends to Google on the user's behalf, declare: *Personal info: Email address* and *Financial info: User-entered financial data*, purposes **App functionality**, **not shared** with third parties, **encrypted in transit**, and "users can request data deletion" with the URL `https://YOUR-DOMAIN/delete-data.html`.
+  - If the form's definition counts data the app sends to Google on the user's behalf, declare: *Personal info: Email address* and *Financial info: User-entered financial data*, purposes **App functionality**, **not shared** with third parties, **encrypted in transit**, and "users can request data deletion" with the URL `https://getfintrack.pages.dev/delete-data.html`.
 - **Permissions:** the app requests only notifications, biometrics and internet. If asked why Boot Completed is requested: it lets scheduled reminders keep working after the phone restarts.
 
 ## 6. Release checklist
@@ -94,3 +94,12 @@ FinTrack is not financial advice. Interest and tax figures are estimates.
 
 ## 7. After launch
 Reply to reviews, watch Play Console's Android vitals (crashes/ANRs), and keep `docs/DEVELOPER_GUIDE.md` roadmap in mind for updates. Each new release: bump `version`, run `npm test && npm run typecheck && npm run bundle-check`, `eas build -p android --profile production`, upload to Play.
+
+
+## Public URLs to enter in the consoles
+- Website: https://getfintrack.pages.dev/
+- Privacy policy: https://getfintrack.pages.dev/privacy
+- Terms: https://getfintrack.pages.dev/terms
+- **Data deletion (Play Console > App content > Data safety > account/data deletion):** https://getfintrack.pages.dev/delete-data
+- Developer: Niloy Kanti Paul (https://dev-nkp.github.io/)
+- In-app: About, Legal and Settings screens link to all of these; Settings > Delete data on this phone and sign out wipes local data and revokes Google access.

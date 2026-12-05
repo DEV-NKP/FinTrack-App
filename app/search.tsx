@@ -12,7 +12,7 @@ import { useTheme } from '@/theme/useTheme';
 import { Icon, IconBadge } from '@/ui/Icon';
 import { Card, Chip, Divider, EmptyState, IconButton, Row, SectionTitle, T } from '@/ui/primitives';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ScrollView } from 'react-native';
+import { KeyboardAvoid, KScrollView } from '@/lib/keyboard';
 
 const KIND_LABEL: Record<SearchItem['kind'], string> = { page: 'Features & pages', account: 'Accounts', category: 'Categories', transaction: 'Transactions', recurring: 'Bills & income', goal: 'Goals', loan: 'Loans', investment: 'Investments' };
 const SUGGEST = ['salary', 'bank charge', 'notification', 'budget', 'balance', 'dark mode', 'text size', 'export', 'loan', 'calendar'];
@@ -43,14 +43,14 @@ export default function Search() {
           {q ? <Pressable accessibilityLabel="Clear search" onPress={() => setQ('')} hitSlop={10}><Icon name="close-circle" size={20} color={c.textMuted} /></Pressable> : null}
         </View>
       </View>
-      <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 80 }} keyboardShouldPersistTaps="handled">
+      <KeyboardAvoid><KScrollView contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 80 }}>
         {!q.trim() ? (<><SectionTitle icon="lightbulb-on-outline">Try searching for</SectionTitle><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{SUGGEST.map((s) => <Chip key={s} label={s} onPress={() => setQ(s)} />)}</View></>)
           : results.length === 0 ? <EmptyState icon="text-search" title="Nothing found" body="Try a simpler word, like salary, loan, bank or budget." />
           : kinds.map((k) => (
             <View key={k} style={{ gap: space.sm }}><SectionTitle>{KIND_LABEL[k]}</SectionTitle>
               <Card style={{ paddingVertical: 2 }}>{results.filter((r) => r.kind === k).slice(0, 12).map((r, i) => (
                 <React.Fragment key={`${r.route}${r.title}${i}`}>{i ? <Divider /> : null}<Row title={r.title} subtitle={r.subtitle} left={<IconBadge name={r.icon} color={r.color ?? c.primary} size={38} round={r.kind !== 'page'} />} chevron onPress={() => router.push(r.route as never)} /></React.Fragment>))}</Card></View>))}
-      </ScrollView>
+      </KScrollView></KeyboardAvoid>
     </SafeAreaView>
   );
 }

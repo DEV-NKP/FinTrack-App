@@ -6,6 +6,7 @@ export const GROUPS: PageGroup[] = ['Money', 'Plan ahead', 'Grow & borrow', 'Ins
 
 /** One registry feeds the More menu, global search and the Plan hub, so nothing is ever hard to find. */
 export const PAGES: PageDef[] = [
+  { id: 'profiles', title: 'Profiles & Sheets', desc: 'Switch person, or add another Sheet (e.g. spouse, family)', route: '/profiles', icon: 'account-switch-outline', keywords: 'profile switch sheet person multiple spouse family account add new another user', group: 'Money', level: 'simple', color: '#FF7A2F' },
   { id: 'transactions', title: 'All transactions', desc: 'Search and edit everything you recorded', route: '/(tabs)/transactions', icon: 'format-list-bulleted', keywords: 'activity history expenses spending list edit delete', group: 'Money', level: 'simple', color: '#2F6BFF' },
   { id: 'accounts', title: 'Accounts & wallets', desc: 'Cash, bank, bKash, Nagad - balances and reconcile', route: '/entity/accounts', icon: 'wallet-outline', keywords: 'balance bank cash bkash nagad rocket wallet reconcile opening', group: 'Money', level: 'simple', color: '#12B5A6' },
   { id: 'income', title: 'Income & salary', desc: 'Salary, pocket money, pension - expected vs received', route: '/income', icon: 'cash-plus', keywords: 'salary pay payday earn wage pension allowance pocket money freelance', group: 'Money', level: 'simple', color: '#34D399' },

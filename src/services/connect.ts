@@ -3,6 +3,7 @@ import { signIn } from './google/auth';
 import { createSheetFromTemplate } from './google/driveTemplate';
 import { DriveSheet, listVisibleSheets } from './google/driveFiles';
 import { DoctorReport, validateSheet } from './sheet/repository';
+import type { Profile } from '@/state/session';
 
 const KEY = 'fintrack.lastSheet.v1';
 export interface Pointer { id: string; url: string; version?: string }
@@ -14,6 +15,16 @@ export async function remember(email: string | undefined, p: Pointer): Promise<v
 }
 export async function forget(email: string | undefined): Promise<void> {
   if (!email) return; const m = await readMap(); delete m[email.toLowerCase()]; await AsyncStorage.setItem(KEY, JSON.stringify(m));
+}
+const PKEY = 'fintrack.profiles.v1';
+/** Profiles (tracked Sheets) per Google account, so signing out and in again brings every profile back. */
+export async function saveProfiles(email: string | null | undefined, list: Profile[]): Promise<void> {
+  if (!email) return;
+  try { const m = JSON.parse((await AsyncStorage.getItem(PKEY)) ?? '{}') as Record<string, Profile[]>; m[email.toLowerCase()] = list; await AsyncStorage.setItem(PKEY, JSON.stringify(m)); } catch { /* best effort */ }
+}
+export async function recallProfiles(email: string | undefined): Promise<Profile[]> {
+  if (!email) return [];
+  try { return ((JSON.parse((await AsyncStorage.getItem(PKEY)) ?? '{}') as Record<string, Profile[]>)[email.toLowerCase()] ?? []); } catch { return []; }
 }
 const urlOf = (id: string) => `https://docs.google.com/spreadsheets/d/${id}/edit`;
 const okOrNull = async (id: string): Promise<DoctorReport | null> => { try { const r = await validateSheet(id); return r.ok ? r : null; } catch { return null; } };
@@ -41,8 +52,8 @@ export async function continueWithGoogle(): Promise<Outcome> {
   return { kind: 'none', email };
 }
 
-export async function createNewSheet(): Promise<Pointer> {
-  const f = await createSheetFromTemplate();
+export async function createNewSheet(profileName?: string): Promise<Pointer> {
+  const f = await createSheetFromTemplate(profileName ? `FinTrack - ${profileName}` : undefined, profileName);
   const r = await validateSheet(f.id);
   if (!r.ok) throw new Error('The new Sheet did not match the template. Open Setup guide: "If Create from template fails".');
   return { id: f.id, url: f.url, version: r.templateVersion };

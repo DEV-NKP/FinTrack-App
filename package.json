@@ -11,10 +11,12 @@
     "parity": "tsx __tests__/parity.ts",
     "test:parse": "tsx __tests__/parse.ts",
     "test:slots": "tsx __tests__/slotTable.ts",
-    "test": "npm run parity && npm run test:parse && npm run test:slots && npm run test:pending && npm run test:domain",
+    "test": "npm run parity && npm run test:parse && npm run test:slots && npm run test:pending && npm run test:domain && npm run test:expr && npm run test:profiles",
     "bundle-check": "expo export --platform android --output-dir /tmp/fintrack-export",
     "test:pending": "tsx __tests__/pending.ts",
-    "test:domain": "tsx __tests__/domain2.ts"
+    "test:domain": "tsx __tests__/domain2.ts",
+    "test:expr": "tsx __tests__/expr.ts",
+    "test:profiles": "tsx __tests__/profiles.ts"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",

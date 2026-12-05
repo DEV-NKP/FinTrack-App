@@ -3,14 +3,15 @@ import NetInfo from '@react-native-community/netinfo';
 import { ConflictError, NetworkError } from '../google/errors';
 import { SheetRepository } from '../sheet/repository';
 import { PendingOp } from '@/domain/pending';
+import { belongsTo } from '@/domain/profiles';
 import { NewTransaction } from '@/types';
 
 /**
  * Offline-first write queue. Writes are saved on the phone first, then replayed to the Sheet.
  * Operations are idempotent because transactions are keyed by Entry ID, not by row number.
  */
-export type QueueOp = PendingOp & { at: number };
-type Distributive<T> = T extends unknown ? Omit<T, 'opId' | 'at'> : never;
+export type QueueOp = PendingOp & { at: number; /** Which Sheet (profile) the change belongs to. Older saved changes have none and belong to the connected Sheet. */ sheetId?: string };
+type Distributive<T> = T extends unknown ? Omit<T, 'opId' | 'at' | 'sheetId'> : never;
 export interface QueueState { pending: QueueOp[]; conflicts: QueueOp[] }
 const KEY = 'fintrack.queue.v1';
 type Listener = (s: QueueState) => void;
@@ -27,10 +28,20 @@ export async function initQueue(): Promise<void> {
   try { const raw = await AsyncStorage.getItem(KEY); if (raw) state = JSON.parse(raw) as QueueState; } catch { state = { pending: [], conflicts: [] }; }
   listeners.forEach((l) => l(state));
 }
+/** Forget queued changes for a Sheet that was removed from this phone. */
+export async function dropQueueFor(sheetId: string): Promise<void> {
+  state = { pending: state.pending.filter((o) => o.sheetId !== sheetId), conflicts: state.conflicts.filter((o) => o.sheetId !== sheetId) }; await persist();
+}
 export async function clearQueue(): Promise<void> { state = { pending: [], conflicts: [] }; await AsyncStorage.removeItem(KEY); listeners.forEach((l) => l(state)); }
 
-export async function enqueue(op: Distributive<QueueOp>): Promise<void> {
-  const full = { ...op, opId: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, at: Date.now() } as QueueOp;
+/** Queued changes that belong to one Sheet (profile). */
+export const pendingFor = (sheetId: string, s: QueueState = state): QueueState => ({
+  pending: s.pending.filter((o) => belongsTo(o, sheetId)), conflicts: s.conflicts.filter((o) => belongsTo(o, sheetId)),
+});
+const isMine = (o: QueueOp, sheetId: string): boolean => belongsTo(o, sheetId);
+
+export async function enqueue(op: Distributive<QueueOp>, sheetId?: string): Promise<void> {
+  const full = { ...op, opId: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, at: Date.now(), ...(sheetId ? { sheetId } : null) } as QueueOp;
   state = { ...state, pending: [...state.pending, full] };
   await persist();
 }
@@ -53,18 +64,19 @@ async function apply(repo: SheetRepository, op: QueueOp): Promise<void> {
   }
 }
 
-/** Replays pending ops in order. Stops on network errors; parks conflicts for the user to resolve. */
+/** Replays this Sheet's pending ops in order (other profiles' changes wait for their own Sheet). Stops on network errors; parks conflicts for the user. */
 export async function flush(repo: SheetRepository): Promise<void> {
   if (flushing) return;
   flushing = true;
   try {
-    while (state.pending.length) {
-      const op = state.pending[0]!;
+    for (;;) {
+      const op = state.pending.find((o) => isMine(o, repo.spreadsheetId));
+      if (!op) break;
       try {
         await apply(repo, op);
-        state = { ...state, pending: state.pending.slice(1) };
+        state = { ...state, pending: state.pending.filter((o) => o !== op) };
       } catch (e) {
-        if (e instanceof ConflictError) state = { pending: state.pending.slice(1), conflicts: [...state.conflicts, op] };
+        if (e instanceof ConflictError) state = { pending: state.pending.filter((o) => o !== op), conflicts: [...state.conflicts, op] };
         else if (e instanceof NetworkError) break;
         else throw e;
       }
@@ -89,7 +101,11 @@ export async function resolveConflict(repo: SheetRepository, id: string, choice:
 export const describeOp = (op: QueueOp): string => (op.kind === 'tx.delete' ? 'Delete a transaction' : `${op.kind === 'tx.add' ? 'Add' : 'Change'}: ${op.tx.note || op.tx.type} (${op.tx.amount})`);
 
 /** Auto-flush whenever connectivity returns. Returns an unsubscribe function. */
-export function autoFlush(repo: SheetRepository): () => void {
-  return NetInfo.addEventListener((s) => { if (s.isConnected && s.isInternetReachable !== false) void flush(repo); });
+export function autoFlush(repos: SheetRepository | SheetRepository[]): () => void {
+  const list = Array.isArray(repos) ? repos : [repos];
+  return NetInfo.addEventListener((s) => {
+    if (!(s.isConnected && s.isInternetReachable !== false)) return;
+    void (async () => { for (const r of list) { try { await flush(r); } catch { /* one profile failing must not block the others */ } } })();
+  });
 }
 export type { NewTransaction };

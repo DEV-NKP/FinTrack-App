@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Pressable, TextInput, View } from 'react-native';
+import { KeyboardAvoid, KScrollView, notifyInputFocus } from '@/lib/keyboard';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { fmtDate } from '@/lib/format';
-import { connectByUrl, continueWithGoogle, createNewSheet, FoundSheet, Pointer, remember } from '@/services/connect';
+import { connectByUrl, continueWithGoogle, createNewSheet, FoundSheet, Pointer, recallProfiles, remember } from '@/services/connect';
 import { signIn, signedInEmail } from '@/services/google/auth';
 import { friendlyError } from '@/services/google/errors';
 import { parseSpreadsheetId } from '@/services/google/sheetsApi';
@@ -22,7 +23,11 @@ export default function Connect() {
   const [stage, setStage] = useState<Stage>('start'); const [busy, setBusy] = useState(false); const [err, setErr] = useState<{ title: string; message: string } | null>(null);
   const [email, setEmail] = useState<string | undefined>(); const [found, setFound] = useState<FoundSheet[]>([]); const [showUrl, setShowUrl] = useState(false); const [url, setUrl] = useState(''); const [issues, setIssues] = useState<DoctorIssue[]>([]);
 
-  const finish = async (p: Pointer, who?: string) => { await remember(who ?? email, p); connect(p.id, p.url, who ?? email, p.version); };
+  const finish = async (p: Pointer, who?: string) => {
+    await remember(who ?? email, p);
+    useSession.getState().restoreProfiles(await recallProfiles(who ?? email)); // bring back every profile this account had here
+    connect(p.id, p.url, who ?? email, p.version);
+  };
   const run = async (fn: () => Promise<void>) => { setBusy(true); setErr(null); setIssues([]); try { await fn(); } catch (e) { const f = friendlyError(e); if (!/cancel/i.test(f.message)) setErr({ title: f.title, message: f.message }); } finally { setBusy(false); } };
 
   const google = () => run(async () => {
@@ -42,7 +47,7 @@ export default function Connect() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}>
-      <ScrollView contentContainerStyle={{ padding: space.xl, gap: space.lg, flexGrow: 1, justifyContent: 'center' }} keyboardShouldPersistTaps="handled">
+      <KeyboardAvoid><KScrollView contentContainerStyle={{ padding: space.xl, gap: space.lg, flexGrow: 1, justifyContent: 'center' }}>
         <View style={{ alignItems: 'center', gap: 10, marginBottom: space.md }}><Logo size={96} /><T v="display">FinTrack</T><T muted style={{ textAlign: 'center' }}>Your money. Your Google Sheet.</T></View>
 
         {stage === 'start' ? (<>
@@ -51,7 +56,7 @@ export default function Connect() {
           <T v="caption" muted style={{ textAlign: 'center' }}>Already used FinTrack? We will find your existing Sheet. We only create a new one if none exists.</T>
           <Pressable accessibilityRole="button" onPress={() => setShowUrl(!showUrl)} style={{ alignItems: 'center', padding: 8 }}><T color={c.primary}>{showUrl ? 'Hide Sheet link option' : 'Have a Sheet link? Connect it'}</T></Pressable>
           {showUrl ? <Card style={{ gap: 10 }}>
-            <TextInput value={url} onChangeText={setUrl} placeholder="Paste Google Sheet link" placeholderTextColor={c.textMuted} autoCapitalize="none" autoCorrect={false} accessibilityLabel="Google Sheet link" style={{ backgroundColor: c.surfaceAlt, borderRadius: radius.md, padding: space.lg, color: c.text, fontSize: 16 }} />
+            <TextInput value={url} onChangeText={setUrl} placeholder="Paste Google Sheet link" placeholderTextColor={c.textMuted} autoCapitalize="none" autoCorrect={false} accessibilityLabel="Google Sheet link" onFocus={notifyInputFocus} style={{ backgroundColor: c.surfaceAlt, borderRadius: radius.md, padding: space.lg, color: c.text, fontSize: 16 }} />
             <Button title="Connect this Sheet" variant="soft" disabled={!url.trim()} loading={busy} onPress={() => void byUrl()} />
           </Card> : null}
         </>) : null}
@@ -71,7 +76,7 @@ export default function Connect() {
         {err ? <Banner tone="bad" title={err.title} body={err.message} /> : null}
         {issues.map((i, k) => <View key={k} style={{ flexDirection: 'row', gap: 8 }}><Icon name={i.level === 'error' ? 'close-circle-outline' : 'information-outline'} size={18} color={i.level === 'error' ? c.expense : c.warn} /><T v="caption" style={{ flex: 1 }}>{i.message}</T></View>)}
         <T v="caption" muted style={{ textAlign: 'center', marginTop: space.md }}>If Google says the app is unverified, tap Advanced, then Continue. FinTrack only touches your own Sheet.</T>
-      </ScrollView>
+      </KScrollView></KeyboardAvoid>
     </SafeAreaView>
   );
 }

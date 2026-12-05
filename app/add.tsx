@@ -3,6 +3,8 @@ import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { KScrollView } from '@/lib/keyboard';
 import * as Crypto from 'expo-crypto';
 import { resolveCategory } from '@/domain/aggregate';
 import { accountIcon, paymentIcon } from '@/domain/categoryMeta';
@@ -22,7 +24,7 @@ import { useToast } from '@/ui/toast';
 const TYPES: TxType[] = ['Expense', 'Income', 'Transfer', 'Investment'];
 
 export default function AddTransaction() {
-  const { c } = useTheme(); const router = useRouter(); const toast = useToast(); const { d } = useDerived(); const { add, update, remove } = useTxActions();
+  const { c } = useTheme(); const insets = useSafeAreaInsets(); const router = useRouter(); const toast = useToast(); const { d } = useDerived(); const { add, update, remove } = useTxActions();
   const p = useLocalSearchParams<{ id?: string; dup?: string; type?: string; amount?: string; note?: string; account?: string; toAccount?: string; category?: string }>();
   const prefs = usePrefs(); const cs = useCatStyle();
   const source = useMemo(() => d?.txs.find((t) => t.id === (p.id ?? p.dup)), [d, p.id, p.dup]);
@@ -80,7 +82,7 @@ export default function AddTransaction() {
 
   return (
     <Screen title={editing ? 'Edit transaction' : 'New transaction'} back={() => router.back()} scroll={false}>
-      <ScrollView contentContainerStyle={{ padding: space.xl, gap: space.lg, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
+      <KScrollView contentContainerStyle={{ padding: space.xl, gap: space.lg, paddingBottom: 40 + insets.bottom }}>
         <View style={{ gap: 8 }}>
           <TextField label="Quick entry (e.g. “bkash 450 pathao” or “salary 85k bank”)" value={quick} onChangeText={setQuick} autoCapitalize="none" placeholder="Type, then tap Fill" />
           <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -92,7 +94,7 @@ export default function AddTransaction() {
         {!editing && templates.length ? (<><SectionTitle>Quick templates</SectionTitle>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>{templates.map((t) => <Chip key={t.label} label={`${t.label}`} onPress={() => set(t.patch)} />)}</ScrollView></>) : null}
         <Segmented options={TYPES} value={form.type} onChange={(v) => set({ type: v, category: '' })} colors={{ Income: c.income, Expense: c.expense, Transfer: c.info, Investment: c.invest }} />
-        <NumberField label="Amount" value={form.amount} onChange={(n) => set({ amount: n })} error={errors.amount} />
+        <NumberField opsBar label="Amount (you can type 100+120)" value={form.amount} onChange={(n) => set({ amount: n })} error={errors.amount} />
         <DateField label="Date" value={form.date} onChange={(v) => set({ date: v })} error={errors.date} />
         <ChipPicker label={form.type === 'Transfer' ? 'From account' : 'Account'} value={form.account} options={accounts} onChange={(v) => set({ account: v })} iconFor={(n) => accountIcon(d.data.accounts.find((a) => a.name === n)?.type ?? 'Bank', n)} />
         {errors.account ? <T v="caption" color={c.expense}>{errors.account}</T> : null}
@@ -103,7 +105,7 @@ export default function AddTransaction() {
         {form.type === 'Investment' ? <T v="caption" muted>Investment = money moved into DPS/FDR etc. Use a negative amount when you cash one in.</T> : null}
         <Button big title={editing ? 'Save changes' : 'Save transaction'} icon="check" onPress={() => void save()} loading={saving} />
         {editing ? <Button title="Delete transaction" icon="trash-can-outline" variant="danger" onPress={() => { router.back(); void remove(form); }} /> : null}
-      </ScrollView>
+      </KScrollView>
     </Screen>
   );
 }

@@ -1,7 +1,7 @@
 import { CONFIG } from '@/config';
 import { gfetch } from './sheetsApi';
 
-export interface DriveSheet { id: string; name: string; modifiedTime?: string; webViewLink?: string }
+export interface DriveSheet { id: string; name: string; modifiedTime?: string; webViewLink?: string; appProperties?: Record<string, string> }
 
 /**
  * Spreadsheets this app can see in the user's Drive. With the drive.file scope that is exactly the Sheets the app

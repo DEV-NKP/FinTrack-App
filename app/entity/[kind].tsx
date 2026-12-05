@@ -66,7 +66,7 @@ function Form({ cfg, data, initial, row, onClose }: { cfg: EntityConfig; data: A
     {cfg.fields.map((f: FieldDef) => {
       const val = v[f.key];
       if (f.kind === 'text') return <TextField key={f.key} label={f.label} value={String(val ?? '')} onChangeText={(s) => set(f.key, s)} error={err[f.key]} />;
-      if (f.kind === 'number' || f.kind === 'integer') return <NumberField key={f.key} label={f.label} suffix={f.suffix} value={Number(val ?? 0)} onChange={(n) => set(f.key, f.kind === 'integer' ? Math.round(n) : n)} error={err[f.key]} />;
+      if (f.kind === 'number' || f.kind === 'integer') return <NumberField opsBar={f.kind === 'number' && !f.suffix} key={f.key} label={f.label} suffix={f.suffix} value={Number(val ?? 0)} onChange={(n) => set(f.key, f.kind === 'integer' ? Math.round(n) : n)} error={err[f.key]} />;
       if (f.kind === 'percent') return <NumberField key={f.key} label={f.label} suffix={f.suffix} percent value={Number(val ?? 0)} onChange={(n) => set(f.key, n)} error={err[f.key]} />;
       if (f.kind === 'date') return <DateField key={f.key} label={f.label} value={String(val ?? '')} onChange={(s) => set(f.key, s)} error={err[f.key]} optional={f.optionalDate} />;
       return <SelectField key={f.key} label={f.label} value={String(val ?? '')} options={f.options!(data)} onChange={(s) => set(f.key, s)} allowEmpty={f.allowEmpty ? 'None' : undefined} error={err[f.key]} />;

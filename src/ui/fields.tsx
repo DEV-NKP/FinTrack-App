@@ -1,7 +1,10 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
 import React, { useEffect, useState } from 'react';
 import { Platform, Pressable, Switch, TextInput, View, KeyboardTypeOptions } from 'react-native';
-import { fmtDate } from '@/lib/format';
+import { fmtDate, money } from '@/lib/format';
+import { evalExpr, isExpression } from '@/lib/expr';
+import { notifyInputFocus } from '@/lib/keyboard';
+import { useFormatPrefs } from '@/state/prefs';
 import { radius, space } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 import { Icon } from './Icon';
@@ -14,27 +17,57 @@ export function Field({ label, children, error }: { label: string; children: Rea
   return <View style={{ gap: 6 }}><T v="caption" muted>{label}</T>{children}{error ? <T v="caption" color="#E5484D">{error}</T> : null}</View>;
 }
 
-export function TextField({ label, value, onChangeText, placeholder, keyboardType, multiline, error, autoCapitalize }: {
-  label: string; value: string; onChangeText: (s: string) => void; placeholder?: string; keyboardType?: KeyboardTypeOptions; multiline?: boolean; error?: string; autoCapitalize?: 'none' | 'sentences' | 'words';
+export function TextField({ label, value, onChangeText, placeholder, keyboardType, multiline, error, autoCapitalize, onFocus, onBlur }: {
+  label: string; value: string; onChangeText: (s: string) => void; placeholder?: string; keyboardType?: KeyboardTypeOptions; multiline?: boolean; error?: string; autoCapitalize?: 'none' | 'sentences' | 'words'; onFocus?: () => void; onBlur?: () => void;
 }) {
   const { c } = useTheme();
   return (
     <Field label={label} error={error}>
       <TextInput accessibilityLabel={label} value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={c.textMuted}
-        keyboardType={keyboardType} multiline={multiline} autoCapitalize={autoCapitalize ?? 'sentences'}
+        keyboardType={keyboardType} multiline={multiline} autoCapitalize={autoCapitalize ?? 'sentences'} onFocus={() => { notifyInputFocus(); onFocus?.(); }} onBlur={onBlur}
         style={[box(c, !!error), { color: c.text, fontSize: 16, paddingVertical: 12, minHeight: multiline ? 88 : 52, textAlignVertical: multiline ? 'top' : 'center' }]} />
     </Field>
   );
 }
 
-/** Numeric field that keeps the raw text while typing and emits numbers. `percent` shows/accepts 0-100 but stores 0-1. */
-export function NumberField({ label, value, onChange, percent, error, suffix }: { label: string; value: number; onChange: (n: number) => void; percent?: boolean; error?: string; suffix?: string }) {
+const OPS: [string, string][] = [['+', '+'], ['−', '-'], ['×', '*'], ['÷', '/'], ['(', '('], [')', ')'], ['%', '%']];
+
+/**
+ * Numeric field that keeps the raw text while typing and emits numbers. `percent` shows/accepts 0-100 but stores 0-1.
+ * It also understands simple sums: typing 100+120 stores 220 (shown live as "= 220", and tidied up when you leave the field).
+ * `opsBar` adds + − × ÷ buttons for keyboards that have no operator keys.
+ */
+export function NumberField({ label, value, onChange, percent, error, suffix, opsBar }: { label: string; value: number; onChange: (n: number) => void; percent?: boolean; error?: string; suffix?: string; opsBar?: boolean }) {
+  const { c } = useTheme(); const fmt = useFormatPrefs();
   const scale = percent ? 100 : 1;
   const show = (n: number) => (n === 0 ? '' : String(+(n * scale).toFixed(4)));
-  const [text, setText] = useState(show(value));
-  useEffect(() => { if (Number(text || 0) !== +(value * scale).toFixed(4)) setText(show(value)); /* eslint-disable-next-line */ }, [value]);
-  return <TextField label={suffix ? `${label} (${suffix})` : label} value={text} keyboardType="decimal-pad" error={error}
-    onChangeText={(s) => { const clean = s.replace(/[^0-9.]/g, ''); setText(clean); onChange((Number(clean) || 0) / scale); }} placeholder="0" />;
+  const [text, setText] = useState(show(value)); const [focus, setFocus] = useState(false);
+  const current = (t: string): number => evalExpr(t, true) ?? 0;
+  useEffect(() => { if (+current(text).toFixed(4) !== +(value * scale).toFixed(4)) setText(show(value)); /* eslint-disable-next-line */ }, [value]);
+  const change = (raw: string) => {
+    const clean = raw.replace(/[^0-9.+\-*/×÷−()%,]/g, '').replace(/,/g, '');
+    setText(clean);
+    const v = clean === '' ? 0 : evalExpr(clean, true);
+    if (v !== null) onChange(v / scale);
+  };
+  const done = () => { setFocus(false); const v = evalExpr(text, true); if (v !== null) setText(show(v / scale)); };
+  const result = isExpression(text) ? evalExpr(text, true) : null;
+  return (
+    <View style={{ gap: 6 }}>
+      <TextField label={suffix ? `${label} (${suffix})` : label} value={text} keyboardType="decimal-pad" error={error} placeholder="0" onChangeText={change} onFocus={() => setFocus(true)} onBlur={done} />
+      {result !== null ? <T v="caption" color={c.primary}>= {percent ? `${+result.toFixed(4)}%` : money(result, { ...fmt, hideAmounts: false, decimals: 2 })}</T> : null}
+      {opsBar && focus ? (
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          {OPS.map(([shownOp, op]) => (
+            <Pressable key={op} accessibilityRole="button" accessibilityLabel={`Insert ${shownOp}`} onPress={() => change(text + op)}
+              style={({ pressed }) => ({ flex: 1, minHeight: 44, borderRadius: radius.md, backgroundColor: pressed ? c.primary : c.surfaceAlt, alignItems: 'center', justifyContent: 'center' })}>
+              <T v="headline">{shownOp}</T>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
 }
 
 export function SelectField({ label, value, options, onChange, allowEmpty, placeholder, error }: {

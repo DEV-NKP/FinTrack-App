@@ -3,10 +3,11 @@ import * as LocalAuthentication from 'expo-local-authentication';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { Linking, Pressable, View } from 'react-native';
+import { CONFIG } from '@/config';
 import { forget } from '@/services/connect';
 import { signOut } from '@/services/google/auth';
 import { wipeLocalAndSignOut } from '@/services/wipe';
-import { CACHE_KEY, useConfigActions } from '@/state/data';
+import { CACHE_KEY, cacheKeyFor, useConfigActions } from '@/state/data';
 import { useDerived } from '@/state/derived';
 import { AppMode, ThemeMode, usePrefs } from '@/state/prefs';
 import { useSession } from '@/state/session';
@@ -100,7 +101,7 @@ export default function Settings() {
         {p.lockEnabled ? <SelectField label="Lock after" value={p.lockAfterSec === 0 ? 'Immediately' : p.lockAfterSec === 30 ? '30 seconds' : '5 minutes'} options={['Immediately', '30 seconds', '5 minutes']} onChange={(v) => p.set({ lockAfterSec: v === 'Immediately' ? 0 : v === '30 seconds' ? 30 : 300 })} /> : null}
         <SwitchRow label="Privacy screen" hint="Hides FinTrack in the recent-apps list and blocks screenshots" value={p.privacyScreen} onChange={(v) => p.set({ privacyScreen: v })} />
         <Divider />
-        <Button title="Clear offline copy on this phone" icon="broom" variant="soft" onPress={() => { void AsyncStorage.removeItem(CACHE_KEY); toast('Offline copy cleared'); }} />
+        <Button title="Clear offline copy on this phone" icon="broom" variant="soft" onPress={() => { void AsyncStorage.multiRemove([CACHE_KEY, ...(session.spreadsheetId ? [cacheKeyFor(session.spreadsheetId)] : [])]); toast('Offline copy cleared'); }} />
       </Card>
 
       <SectionTitle icon="account-circle-outline">Your Google account & Sheet</SectionTitle>
@@ -110,9 +111,11 @@ export default function Settings() {
         <Button title="Sheet Doctor" icon="stethoscope" variant="soft" onPress={() => router.push('/doctor' as never)} />
         <Button title="Sign out (keep my Sheet)" icon="logout" variant="soft" onPress={() => void signOutOnly()} />
         <T v="caption" muted>Next time you sign in with this account, FinTrack finds the same Sheet.</T>
-        <Button title="Switch to a different Sheet" variant="ghost" onPress={() => void switchSheet()} />
+        <Button title="Profiles & Sheets (switch person / add Sheet)" icon="account-switch-outline" variant="soft" onPress={() => router.push('/profiles' as never)} />
+        <Button title="Use a different Google account" variant="ghost" onPress={() => void switchSheet()} />
         <Divider />
         <Button title="Delete data on this phone and sign out" icon="delete-outline" variant="danger" onPress={() => setConfirmWipe(true)} />
+        <Button title="Data deletion instructions (website)" icon="open-in-new" variant="ghost" onPress={() => void Linking.openURL(CONFIG.links.deleteData)} />
       </Card>
       <Button title="Reset appearance and options" variant="ghost" onPress={() => { p.reset(); toast('Options reset'); }} />
       <Sheet visible={confirmWipe} onClose={() => setConfirmWipe(false)} title="Delete data on this phone?">

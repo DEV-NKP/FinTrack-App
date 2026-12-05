@@ -46,7 +46,7 @@ export default function Budgets() {
           </View>);
       })}
       <Sheet visible={!!edit} onClose={() => setEdit(null)} title={edit ? `${edit.name} budget` : ''}>
-        {edit ? <><NumberField label="Monthly budget (0 = none)" value={edit.budget} onChange={(n) => setEdit({ ...edit, budget: n })} />
+        {edit ? <><NumberField opsBar label="Monthly budget (0 = none)" value={edit.budget} onChange={(n) => setEdit({ ...edit, budget: n })} />
           <Button title="Save" loading={busy} onPress={() => { const cat = d.data.categories.find((x) => x.row === edit.row)!; setBusy(true); void cats.update(edit.row, { name: cat.name, type: cat.type, budget: edit.budget } as never).then((ok) => { setBusy(false); if (ok) setEdit(null); }); }} /></> : null}
       </Sheet>
     </Screen>

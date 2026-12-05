@@ -1,3 +1,14 @@
+# Update 2 (Dec 2026)
+
+| # | Issue / request | Fix |
+|---|---|---|
+| 1 | Google sign-in ended on "Unmatched Route" | The redirect link `com.googleusercontent.apps...:/oauthredirect` is now caught by `app/+native-intent.tsx`, shown as a short "Finishing sign-in" screen (`app/oauthredirect.tsx`) and returns to the app. A friendly `+not-found` screen replaces the developer error page. The router no longer navigates away mid sign-in. |
+| 2 | Keyboard covered inputs at the bottom | New `src/lib/keyboard.tsx`: measures how far the keyboard covers the screen and pads exactly that much (works with Android 15+ edge-to-edge, where the OS no longer resizes the window), and scrolls the focused field into view. Used by every page, pop-up sheet, sign-in, setup and search. |
+| 3 | Bottom menu overlapped phone navigation buttons | Tab bar height now adds the phone's safe-area inset (3-button bar or gesture pill), the add button floats above it, tabs and add button hide while typing. Page content keeps room for the nav bar. |
+| 4 | Calculations in amounts | Type `100+120` and 220 is stored. Supports + - × ÷ ( ) and %. Shows live "= 220", tidies on leaving the field, and has + − × ÷ buttons. Also fixed: negative amounts (investment cash-in) could not be typed before. |
+| 5 | Several people / Sheets | Profiles: one profile = one Sheet in the same Google account. Home avatar switches instantly; **Profiles & Sheets** page adds (new Sheet, existing Drive Sheet, or link), renames and removes. Offline copy, queued changes and per-Sheet options are kept separate per profile, so nothing mixes. |
+| 6 | Store readiness | Real website/privacy/terms/delete-data URLs, developer credit in About, Delete-data links, Android backup disabled, iOS privacy manifest. |
+
 # What changed in this release (your 14 requests, mapped)
 
 | # | Request | What was done |

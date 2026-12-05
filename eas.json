@@ -9,7 +9,7 @@
       "env": {
         "EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID": "817349664647-91lpkvl6jbiq4m4kblkuofld6jeieq9c.apps.googleusercontent.com",
         "EXPO_PUBLIC_ACCESS_MODE": "full",
-        "EXPO_PUBLIC_WEBSITE_URL": "https://YOUR-DOMAIN.com",
+        "EXPO_PUBLIC_WEBSITE_URL": "https://getfintrack.pages.dev",
         "EXPO_PUBLIC_SUPPORT_EMAIL": "niloykanti.paul2017@gmail.com"
       }
     },
