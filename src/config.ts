@@ -27,7 +27,11 @@ export const CONFIG = {
 
 export const SCOPES: string[] =
   CONFIG.accessMode === 'full'
-    ? ['openid', 'email', 'profile',
-       'https://www.googleapis.com/auth/drive.file',
-       'https://www.googleapis.com/auth/spreadsheets']
+    ? [
+        'openid',
+        'email',
+        'profile',
+        'https://www.googleapis.com/auth/drive.file',
+        'https://www.googleapis.com/auth/spreadsheets',
+      ]
     : ['openid', 'email', 'profile', 'https://www.googleapis.com/auth/drive.file'];

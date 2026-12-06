@@ -1,7 +1,13 @@
 import { CONFIG } from '@/config';
 import { gfetch } from './sheetsApi';
 
-export interface DriveSheet { id: string; name: string; modifiedTime?: string; webViewLink?: string; appProperties?: Record<string, string> }
+export interface DriveSheet {
+  id: string;
+  name: string;
+  modifiedTime?: string;
+  webViewLink?: string;
+  appProperties?: Record<string, string>;
+}
 
 /**
  * Spreadsheets this app can see in the user's Drive. With the drive.file scope that is exactly the Sheets the app
@@ -13,5 +19,7 @@ export async function listVisibleSheets(): Promise<DriveSheet[]> {
   const r = await gfetch<{ files?: (DriveSheet & { appProperties?: Record<string, string> })[] }>(url);
   const files = r.files ?? [];
   // Prefer files we tagged; keep untagged ones as candidates (older sheets) - they are validated before use.
-  return files.sort((a, b) => Number(b.appProperties?.fintrack === '1') - Number(a.appProperties?.fintrack === '1'));
+  return files.sort(
+    (a, b) => Number(b.appProperties?.fintrack === '1') - Number(a.appProperties?.fintrack === '1'),
+  );
 }

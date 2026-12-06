@@ -5,36 +5,106 @@ export type InterestMethod = 'Simple' | 'Compound' | 'DPS';
 /** Every entity carries `row`: its 1-based row number in the Google Sheet (its identity for edits). */
 export interface Transaction {
   row: number;
-  id: string;            // Entry ID (column L); assigned by the app, stable across edits
-  date: string;          // ISO yyyy-mm-dd
+  id: string; // Entry ID (column L); assigned by the app, stable across edits
+  date: string; // ISO yyyy-mm-dd
   type: TxType;
   account: string;
-  toAccount: string;     // transfers only
-  category: string;      // '' = auto-categorise from keywords
+  toAccount: string; // transfers only
+  category: string; // '' = auto-categorise from keywords
   amount: number;
   payment: string;
   note: string;
   finalCategory?: string; // read-only (sheet formula, column I)
-  check?: string;         // read-only (sheet formula, column K)
+  check?: string; // read-only (sheet formula, column K)
 }
 export type NewTransaction = Omit<Transaction, 'row' | 'finalCategory' | 'check'>;
 
-export interface CategoryDef { row: number; name: string; type: 'Expense' | 'Income'; budget: number }
-export interface AccountDef { row: number; name: string; type: 'Cash' | 'Bank' | 'Mobile Wallet'; opening: number }
-export interface PaymentMethod { row: number; name: string }
-export interface KeywordRule { row: number; keyword: string; category: string }
-export interface Investment {
-  row: number; type: 'DPS' | 'FDR' | 'Sanchayapatra' | 'Other'; name: string; amount: number;
-  tenureMonths: number; rate: number; start: string; method: InterestMethod;
-  status: 'Active' | 'Closed'; taxRate: number;
+export interface CategoryDef {
+  row: number;
+  name: string;
+  type: 'Expense' | 'Income';
+  budget: number;
 }
-export interface Goal { row: number; name: string; target: number; saved: number; targetDate: string; monthlyPlan: number }
-export interface Loan { row: number; name: string; lender: string; principal: number; rate: number; tenureMonths: number; start: string }
+export interface AccountDef {
+  row: number;
+  name: string;
+  type: 'Cash' | 'Bank' | 'Mobile Wallet';
+  opening: number;
+}
+export interface PaymentMethod {
+  row: number;
+  name: string;
+}
+export interface KeywordRule {
+  row: number;
+  keyword: string;
+  category: string;
+}
+export interface Investment {
+  row: number;
+  type: 'DPS' | 'FDR' | 'Sanchayapatra' | 'Other';
+  name: string;
+  amount: number;
+  tenureMonths: number;
+  rate: number;
+  start: string;
+  method: InterestMethod;
+  status: 'Active' | 'Closed';
+  taxRate: number;
+}
+export interface Goal {
+  row: number;
+  name: string;
+  target: number;
+  saved: number;
+  targetDate: string;
+  monthlyPlan: number;
+}
+export interface Loan {
+  row: number;
+  name: string;
+  lender: string;
+  principal: number;
+  rate: number;
+  tenureMonths: number;
+  start: string;
+}
 export interface RecurringItem {
-  row: number; name: string; type: 'Income' | 'Expense' | 'Investment'; amount: number;
-  frequency: Frequency; cycleDate: string; account: string; category: string;
+  row: number;
+  name: string;
+  type: 'Income' | 'Expense' | 'Investment';
+  amount: number;
+  frequency: Frequency;
+  cycleDate: string;
+  account: string;
+  category: string;
 }
 export interface SheetConfig {
-  warnThreshold: number; efMonths: number; saveRate: number;
-  investAlertDays: number; dueAlertDays: number; reconcileTolerance: number;
+  warnThreshold: number;
+  efMonths: number;
+  saveRate: number;
+  investAlertDays: number;
+  dueAlertDays: number;
+  reconcileTolerance: number;
+}
+
+/** What happens when an investment matures. Only lump-sum investments (FDR etc.) can renew; a DPS always closes. */
+export type RenewMode = 'None' | 'Principal' | 'Principal + interest';
+
+/**
+ * Connects one investment to a bank account so the app keeps the bank balance right on its own.
+ * Stored in the hidden `_App` sheet (and on the phone), because the Investments tab has no spare column.
+ */
+export interface InvestmentLink {
+  /** Account name the money moves in and out of. Empty = not linked. */
+  bank: string;
+  renew: RenewMode;
+  /** DPS: take each monthly instalment from the bank. Other types: take the amount out on the start date. */
+  recordPayments: boolean;
+  /** On maturity, put the principal back into the bank too (turn off if the money never left your bank in the app). */
+  returnPrincipal: boolean;
+  /** Payments dated before this day are never created (they were already recorded by hand). */
+  autoFrom: string;
+  /** Start date of the lump-sum payment the app already recorded, so a renewal does not record it again. */
+  openingDone?: string;
 }

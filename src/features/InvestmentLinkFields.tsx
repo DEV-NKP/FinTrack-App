@@ -1,0 +1,188 @@
+import * as Crypto from 'expo-crypto';
+import React, { useState } from 'react';
+import { View } from 'react-native';
+import { InvestmentView } from '@/domain/investments';
+import { money } from '@/lib/format';
+import { useRepo, useTable, useTxActions } from '@/state/data';
+import { useFormatPrefs } from '@/state/prefs';
+import { AccountDef, CategoryDef, Investment, InvestmentLink, RenewMode } from '@/types';
+import { NumberField, SelectField, SwitchRow } from '@/ui/fields';
+import { Banner, Button, Card, T } from '@/ui/primitives';
+
+const NOT_LINKED = 'Not linked';
+const MATURITY_CHOICES: [RenewMode, string][] = [
+  ['None', 'Pay into my bank and close it'],
+  ['Principal', 'Renew the principal, interest goes to my bank'],
+  ['Principal + interest', 'Renew with the interest added'],
+];
+
+/** The "Bank account" part of the investment form: choose where the money moves and what happens at maturity. */
+export function InvestmentLinkFields({
+  link,
+  onChange,
+  accounts,
+  isDps,
+}: {
+  link: InvestmentLink;
+  onChange: (l: InvestmentLink) => void;
+  accounts: AccountDef[];
+  isDps: boolean;
+}) {
+  const names = accounts.map((a) => a.name);
+  const linked = !!link.bank;
+  const choice = MATURITY_CHOICES.find((c) => c[0] === link.renew)?.[1] ?? MATURITY_CHOICES[0]![1];
+  return (
+    <Card style={{ gap: 10 }}>
+      <T v="headline">Bank account</T>
+      <T v="caption" muted>
+        Link a bank so FinTrack keeps its balance right:{' '}
+        {isDps ? 'each monthly instalment leaves the bank' : 'the amount leaves the bank on the start date'},
+        and the payout arrives when this matures.
+      </T>
+      <SelectField
+        label="Bank / account"
+        value={link.bank || NOT_LINKED}
+        options={[NOT_LINKED, ...names]}
+        onChange={(v) => onChange({ ...link, bank: v === NOT_LINKED ? '' : v })}
+      />
+      {linked ? (
+        <>
+          <SwitchRow
+            label={isDps ? 'Take instalments from the bank automatically' : 'Take the amount out of the bank'}
+            hint={
+              isDps
+                ? 'One entry per month, starting from the first day you add it here'
+                : 'Recorded on the start date'
+            }
+            value={link.recordPayments}
+            onChange={(v) => onChange({ ...link, recordPayments: v })}
+          />
+          <SwitchRow
+            label="Return the principal to the bank at maturity"
+            hint="Turn off if the money never left your bank balance in this app"
+            value={link.returnPrincipal}
+            onChange={(v) => onChange({ ...link, returnPrincipal: v })}
+          />
+          {!isDps ? (
+            <SelectField
+              label="At maturity"
+              value={choice}
+              options={MATURITY_CHOICES.map((c) => c[1])}
+              onChange={(v) =>
+                onChange({ ...link, renew: MATURITY_CHOICES.find((c) => c[1] === v)?.[0] ?? 'None' })
+              }
+            />
+          ) : null}
+        </>
+      ) : null}
+    </Card>
+  );
+}
+
+/** Closes an investment early or on time: you type what the bank really paid, and it goes straight into the bank account. */
+export function CloseInvestment({
+  investment,
+  view,
+  link,
+  accounts,
+  categories,
+  today,
+  onDone,
+  onCancel,
+}: {
+  investment: Investment;
+  view: InvestmentView;
+  link?: InvestmentLink;
+  accounts: AccountDef[];
+  categories: CategoryDef[];
+  today: string;
+  onDone: () => void;
+  onCancel: () => void;
+}) {
+  const fmt = useFormatPrefs();
+  const repo = useRepo();
+  const { add } = useTxActions();
+  const table = useTable('investments');
+  const show = (n: number) => money(n, { ...fmt, hideAmounts: false, decimals: 2 });
+  const matured = view.maturity <= today;
+  const suggested = matured ? view.netMaturity : view.investedToDate + view.accrued * (1 - view.taxRate);
+  const [bank, setBank] = useState(
+    link?.bank || accounts.find((a) => a.type === 'Bank')?.name || accounts[0]?.name || '',
+  );
+  const [received, setReceived] = useState(Math.round(suggested * 100) / 100);
+  const [busy, setBusy] = useState(false);
+
+  const principal = (link?.returnPrincipal ?? true) ? view.investedToDate : 0;
+  const interest = Math.round((received - principal) * 100) / 100;
+  const hasCategory = (type: 'Income' | 'Expense', name: string) =>
+    categories.some((c) => c.type === type && c.name === name);
+  const label = `${investment.type} ${investment.name}`;
+
+  const close = async () => {
+    setBusy(true);
+    const tx = { toAccount: '', payment: '', date: today, account: bank };
+    if (principal > 0)
+      await add({
+        ...tx,
+        id: Crypto.randomUUID(),
+        type: 'Investment',
+        category: '',
+        amount: -principal,
+        note: `${label} closed: principal back`,
+      });
+    if (interest > 0)
+      await add({
+        ...tx,
+        id: Crypto.randomUUID(),
+        type: 'Income',
+        category: hasCategory('Income', 'Investment Returns') ? 'Investment Returns' : '',
+        amount: interest,
+        note: `${label} closed: interest after tax`,
+      });
+    if (interest < 0)
+      await add({
+        ...tx,
+        id: Crypto.randomUUID(),
+        type: 'Expense',
+        category: hasCategory('Expense', 'Bank Charges & Fees') ? 'Bank Charges & Fees' : '',
+        amount: -interest,
+        note: `${label} closed: charges / lower payout`,
+      });
+    await repo?.saveInvestmentLink(`${investment.name.trim().toLowerCase()}|${investment.start}`, null);
+    const ok = await table.remove(investment.row);
+    setBusy(false);
+    if (ok) onDone();
+  };
+
+  return (
+    <View style={{ gap: 12 }}>
+      <Banner
+        tone="info"
+        title={matured ? 'This has matured' : 'Closing before maturity'}
+        body={`Type the amount your bank actually paid. FinTrack adds it to the account you choose and removes ${investment.name} from your investments.`}
+      />
+      <SelectField
+        label="Money goes to"
+        value={bank}
+        options={accounts.map((a) => a.name)}
+        onChange={setBank}
+      />
+      <NumberField opsBar label="Amount received" value={received} onChange={setReceived} />
+      <T muted>Expected after tax: {show(suggested)}</T>
+      <Card style={{ gap: 4 }}>
+        <T>Principal back to bank: {show(principal)}</T>
+        <T>
+          {interest >= 0 ? 'Interest received' : 'Lower than your deposit'}: {show(Math.abs(interest))}
+        </T>
+      </Card>
+      <Button
+        title="Receive in bank and close"
+        icon="bank-transfer-in"
+        onPress={() => void close()}
+        loading={busy}
+        disabled={!bank || !(received > 0)}
+      />
+      <Button title="Cancel" variant="ghost" onPress={onCancel} />
+    </View>
+  );
+}

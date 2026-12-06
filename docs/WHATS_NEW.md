@@ -1,3 +1,14 @@
+# Update 3 (Dec 2026)
+
+| Request | What was done |
+|---|---|
+| Recurring FDR | Each FDR/other investment can **renew at maturity**: renew the principal (interest goes to your bank) or renew with the interest added. |
+| Close an FDR | **Close and receive in bank** on the investment: type what the bank really paid (tax differs), it goes into the bank account and the investment is removed. |
+| Bank tracking | Investments can be linked to a bank account. FDR: the amount leaves the bank on the start date. **DPS: one instalment per month leaves the bank automatically.** Matured investments pay principal + interest after tax into the bank by themselves. |
+| Notification + Home alert | A phone notification when a payout is added, and an **Investment payouts** card on Home: what comes this month (with total), and what was already added (tap to correct to the real amount). |
+| Home layout | **Bank & Cash** is the main card (tap = Accounts & wallets). Net worth, Invested and Loans have their own column. |
+| Readable code | The whole codebase is formatted with Prettier (one statement per line). `docs/CODE_GUIDE.md` explains the folders. |
+
 # Update 2 (Dec 2026)
 
 | # | Issue / request | Fix |

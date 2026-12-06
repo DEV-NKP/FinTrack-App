@@ -11,7 +11,9 @@ export async function wipeLocalAndSignOut(): Promise<void> {
   await Notifications.cancelAllScheduledNotificationsAsync().catch(() => undefined);
   await signOut().catch(() => undefined);
   await clearQueue();
-  useAlerts.getState().clear(); usePrefs.getState().reset(); useSession.getState().disconnect();
-const keys = (await AsyncStorage.getAllKeys()).filter((k) => k.startsWith('fintrack.')); // offline copies, profiles, options, alerts, session
+  useAlerts.getState().clear();
+  usePrefs.getState().reset();
+  useSession.getState().disconnect();
+  const keys = (await AsyncStorage.getAllKeys()).filter((k) => k.startsWith('fintrack.')); // offline copies, profiles, options, alerts, session
   await AsyncStorage.multiRemove(keys);
 }

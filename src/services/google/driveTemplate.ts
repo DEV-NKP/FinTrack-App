@@ -26,12 +26,23 @@ async function templateBase64(): Promise<string> {
  * formats and charts are identical to the template the app expects.
  * NOTE: verify conversion on a real device (docs/QA_CHECKLIST.md, "Connect & Sheet").
  */
-export async function createSheetFromTemplate(title = 'Finance Tracker Pro', profileName?: string): Promise<{ id: string; url: string }> {
+export async function createSheetFromTemplate(
+  title = 'Finance Tracker Pro',
+  profileName?: string,
+): Promise<{ id: string; url: string }> {
   const boundary = 'fintrack_' + Math.random().toString(36).slice(2);
   const b64 = await templateBase64();
   const body =
     `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n` +
-    JSON.stringify({ name: title, mimeType: SHEETS_MIME, appProperties: { fintrack: '1', templateVersion: CONFIG.template.version, ...(profileName ? { profile: profileName.slice(0, 60) } : null) } }) +
+    JSON.stringify({
+      name: title,
+      mimeType: SHEETS_MIME,
+      appProperties: {
+        fintrack: '1',
+        templateVersion: CONFIG.template.version,
+        ...(profileName ? { profile: profileName.slice(0, 60) } : null),
+      },
+    }) +
     `\r\n--${boundary}\r\nContent-Type: ${XLSX_MIME}\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64}\r\n--${boundary}--`;
 
   const file = await gfetch<{ id: string; webViewLink?: string }>(

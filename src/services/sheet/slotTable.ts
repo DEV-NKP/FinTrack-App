@@ -2,7 +2,15 @@ import { TableDef } from '@/schema/sheetSchema';
 import { Cell, ConflictError, SheetsPort, TableFullError } from '../google/errors';
 
 const colNum = (c: string): number => c.split('').reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
-const colName = (n: number): string => { let s = ''; while (n > 0) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); } return s; };
+const colName = (n: number): string => {
+  let s = '';
+  while (n > 0) {
+    const r = (n - 1) % 26;
+    s = String.fromCharCode(65 + r) + s;
+    n = Math.floor((n - 1) / 26);
+  }
+  return s;
+};
 
 export interface Codec<T extends { row: number }> {
   /** `values` is the full read span, padded with ''. Return null for an empty slot. */
@@ -20,18 +28,31 @@ export { TableFullError };
  */
 export class SlotTable<T extends { row: number }> {
   private raw = new Map<number, Cell[]>();
-  private first: number; private last: number; private width: number;
+  private first: number;
+  private last: number;
+  private width: number;
 
-  constructor(private api: SheetsPort, private id: string, private def: TableDef, private codec: Codec<T>) {
+  constructor(
+    private api: SheetsPort,
+    private id: string,
+    private def: TableDef,
+    private codec: Codec<T>,
+  ) {
     this.first = colNum(def.readCols[0]);
     this.last = colNum(def.readCols[1]);
     this.width = this.last - this.first + 1;
   }
 
-  get range(): string { const d = this.def; return `${d.tab}!${d.readCols[0]}${d.firstRow}:${d.readCols[1]}${d.lastRow}`; }
-  private rowRange = (row: number) => `${this.def.tab}!${this.def.readCols[0]}${row}:${this.def.readCols[1]}${row}`;
+  get range(): string {
+    const d = this.def;
+    return `${d.tab}!${d.readCols[0]}${d.firstRow}:${d.readCols[1]}${d.lastRow}`;
+  }
+  private rowRange = (row: number) =>
+    `${this.def.tab}!${this.def.readCols[0]}${row}:${this.def.readCols[1]}${row}`;
   private segRanges = (row: number) =>
-    this.def.writeSegments.map(([s, e]) => `${this.def.tab}!${colName(this.first + s)}${row}:${colName(this.first + e)}${row}`);
+    this.def.writeSegments.map(
+      ([s, e]) => `${this.def.tab}!${colName(this.first + s)}${row}:${colName(this.first + e)}${row}`,
+    );
   private pad = (r: Cell[] = []): Cell[] => Array.from({ length: this.width }, (_, i) => r[i] ?? '');
 
   /** Turn a values.get result into entities and remember raw rows for conflict checks. */
@@ -42,7 +63,10 @@ export class SlotTable<T extends { row: number }> {
       const row = this.def.firstRow + i;
       const padded = this.pad(r);
       const item = this.codec.decode(padded, row);
-      if (item) { this.raw.set(row, padded); out.push(item); }
+      if (item) {
+        this.raw.set(row, padded);
+        out.push(item);
+      }
     });
     return out;
   }
@@ -54,7 +78,9 @@ export class SlotTable<T extends { row: number }> {
   private async firstFreeRow(): Promise<number> {
     const [s0] = this.def.writeSegments[0]!;
     const c = colName(this.first + s0);
-    const [col] = await this.api.batchGet(this.id, [`${this.def.tab}!${c}${this.def.firstRow}:${c}${this.def.lastRow}`]);
+    const [col] = await this.api.batchGet(this.id, [
+      `${this.def.tab}!${c}${this.def.firstRow}:${c}${this.def.lastRow}`,
+    ]);
     const used = col ?? [];
     for (let i = 0; i < this.def.lastRow - this.def.firstRow + 1; i++) {
       const v = used[i]?.[0];
@@ -65,9 +91,13 @@ export class SlotTable<T extends { row: number }> {
 
   private async write(row: number, item: Omit<T, 'row'>): Promise<void> {
     const values = this.codec.encode(item);
-    await this.api.batchUpdate(this.id, this.def.writeSegments.map(([s, e], i) => ({
-      range: this.segRanges(row)[i]!, values: [values.slice(s, e + 1)],
-    })));
+    await this.api.batchUpdate(
+      this.id,
+      this.def.writeSegments.map(([s, e], i) => ({
+        range: this.segRanges(row)[i]!,
+        values: [values.slice(s, e + 1)],
+      })),
+    );
   }
   /** Throws ConflictError if someone changed the row since we last read it. */
   private async assertUnchanged(row: number): Promise<void> {

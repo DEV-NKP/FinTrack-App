@@ -10,6 +10,7 @@ import { autoFlush, initQueue } from '@/services/sync/offlineQueue';
 import { getRepo } from '@/state/data';
 import { useSession } from '@/state/session';
 import { startProfileSync } from '@/services/profiles';
+import { useInvestmentAutomation } from '@/hooks/useInvestmentAutomation';
 import { useTheme } from '@/theme/useTheme';
 import { useDerived } from '@/state/derived';
 import { useAlerts } from '@/state/alerts';
@@ -28,20 +29,48 @@ const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30
 
 function Shell() {
   const { c, dark } = useTheme();
-  const id = useSession((s) => s.spreadsheetId); const profiles = useSession((s) => s.profiles);
-  const segments = useSegments(); const router = useRouter(); const onboarded = usePrefs((p) => p.onboarded); const privacyScreen = usePrefs((p) => p.privacyScreen);
-  const { d } = useDerived(); const fmtPrefs = useFormatPrefs(); const alertsOn = useAlerts((a) => a.enabled);
-  useEffect(() => { void initQueue(); }, []);
-  useEffect(() => startProfileSync(), []);
-  useEffect(() => { void setBackgroundAlerts(alertsOn); }, [alertsOn]);
-  // Privacy screen: hides the app in the recent-apps list and blocks screenshots/screen recording.
-  useEffect(() => { (privacyScreen ? ScreenCapture.preventScreenCaptureAsync() : ScreenCapture.allowScreenCaptureAsync()).catch(() => undefined); }, [privacyScreen]);
-  // Evaluate alert rules whenever fresh data arrives (debounced); failures must never crash the app.
-  useEffect(() => { if (!d || !alertsOn) return; const t = setTimeout(() => { runAlerts(d, fmtPrefs).catch(() => undefined); }, 1500); return () => clearTimeout(t); }, [d?.data, alertsOn]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Sync waiting changes for EVERY profile when the phone is online, not just the open one.
-  useEffect(() => { if (!id) return; return autoFlush(profiles.length ? profiles.map((p) => getRepo(p.spreadsheetId, p.templateVersion)) : [getRepo(id)]); }, [id, profiles]);
+  const id = useSession((s) => s.spreadsheetId);
+  const profiles = useSession((s) => s.profiles);
+  const segments = useSegments();
+  const router = useRouter();
+  const onboarded = usePrefs((p) => p.onboarded);
+  const privacyScreen = usePrefs((p) => p.privacyScreen);
+  const { d } = useDerived();
+  const fmtPrefs = useFormatPrefs();
+  const alertsOn = useAlerts((a) => a.enabled);
+  useInvestmentAutomation();
   useEffect(() => {
-    const first = segments[0] as string | undefined; const onConnect = first === 'connect';
+    void initQueue();
+  }, []);
+  useEffect(() => startProfileSync(), []);
+  useEffect(() => {
+    void setBackgroundAlerts(alertsOn);
+  }, [alertsOn]);
+  // Privacy screen: hides the app in the recent-apps list and blocks screenshots/screen recording.
+  useEffect(() => {
+    (privacyScreen
+      ? ScreenCapture.preventScreenCaptureAsync()
+      : ScreenCapture.allowScreenCaptureAsync()
+    ).catch(() => undefined);
+  }, [privacyScreen]);
+  // Evaluate alert rules whenever fresh data arrives (debounced); failures must never crash the app.
+  useEffect(() => {
+    if (!d || !alertsOn) return;
+    const t = setTimeout(() => {
+      runAlerts(d, fmtPrefs).catch(() => undefined);
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [d?.data, alertsOn]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Sync waiting changes for EVERY profile when the phone is online, not just the open one.
+  useEffect(() => {
+    if (!id) return;
+    return autoFlush(
+      profiles.length ? profiles.map((p) => getRepo(p.spreadsheetId, p.templateVersion)) : [getRepo(id)],
+    );
+  }, [id, profiles]);
+  useEffect(() => {
+    const first = segments[0] as string | undefined;
+    const onConnect = first === 'connect';
     if (first === 'oauthredirect') return; // Google sign-in is returning; never navigate away mid-sign-in
     if (!id && !onConnect) router.replace('/connect');
     else if (id && onConnect) router.replace(onboarded ? '/' : ('/welcome' as never));
@@ -59,12 +88,21 @@ function Shell() {
 
 export default function RootLayout() {
   const ready = useHydrated();
-  useEffect(() => { if (ready) void SplashScreen.hideAsync(); }, [ready]);
+  useEffect(() => {
+    if (ready) void SplashScreen.hideAsync();
+  }, [ready]);
   if (!ready) return null;
   return (
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
-        <ToastProvider><ErrorBoundary><LockGate><Shell /><SessionExpired /></LockGate></ErrorBoundary></ToastProvider>
+        <ToastProvider>
+          <ErrorBoundary>
+            <LockGate>
+              <Shell />
+              <SessionExpired />
+            </LockGate>
+          </ErrorBoundary>
+        </ToastProvider>
       </QueryClientProvider>
     </SafeAreaProvider>
   );

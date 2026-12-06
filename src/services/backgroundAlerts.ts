@@ -12,16 +12,33 @@ export const TASK = 'fintrack-background-alerts';
 
 /** Headless run (app closed): load fresh data, evaluate balance/budget/spending rules, notify. Never throws. */
 async function work(): Promise<boolean> {
-  await Promise.all([useSession.persist.rehydrate(), usePrefs.persist.rehydrate(), useAlerts.persist.rehydrate()]);
-  const s = useSession.getState(); const a = useAlerts.getState();
+  await Promise.all([
+    useSession.persist.rehydrate(),
+    usePrefs.persist.rehydrate(),
+    useAlerts.persist.rehydrate(),
+  ]);
+  const s = useSession.getState();
+  const a = useAlerts.getState();
   if (!s.spreadsheetId || !a.enabled || !a.rules.some((r) => r.enabled)) return true;
   const data = await getRepo(s.spreadsheetId, s.templateVersion).loadAll();
-  const p = usePrefs.getState(); const today = todayIso();
-  await runAlerts(buildDerived(data, { today, ym: today.slice(0, 7), safeExclude: p.safeExclude }), { currencySymbol: p.currencySymbol, lakhCrore: p.lakhCrore, hideAmounts: false, bnDigits: p.bnDigits, decimals: p.decimals });
+  const p = usePrefs.getState();
+  const today = todayIso();
+  await runAlerts(buildDerived(data, { today, ym: today.slice(0, 7), safeExclude: p.safeExclude }), {
+    currencySymbol: p.currencySymbol,
+    lakhCrore: p.lakhCrore,
+    hideAmounts: false,
+    bnDigits: p.bnDigits,
+    decimals: p.decimals,
+  });
   return true;
 }
 TaskManager.defineTask(TASK, async () => {
-  try { await work(); return BackgroundTask.BackgroundTaskResult.Success; } catch { return BackgroundTask.BackgroundTaskResult.Failed; }
+  try {
+    await work();
+    return BackgroundTask.BackgroundTaskResult.Success;
+  } catch {
+    return BackgroundTask.BackgroundTaskResult.Failed;
+  }
 });
 
 export async function setBackgroundAlerts(on: boolean): Promise<void> {
@@ -29,5 +46,7 @@ export async function setBackgroundAlerts(on: boolean): Promise<void> {
     const registered = await TaskManager.isTaskRegisteredAsync(TASK);
     if (on && !registered) await BackgroundTask.registerTaskAsync(TASK, { minimumInterval: 60 });
     if (!on && registered) await BackgroundTask.unregisterTaskAsync(TASK);
-  } catch { /* unsupported device/emulator: foreground alerts still work */ }
+  } catch {
+    /* unsupported device/emulator: foreground alerts still work */
+  }
 }

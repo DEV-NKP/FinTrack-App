@@ -16,7 +16,9 @@ const DISCOVERY: AuthSession.DiscoveryDocument = {
   revocationEndpoint: 'https://oauth2.googleapis.com/revoke',
 };
 const STORE_KEY = 'fintrack.tokens.v1';
-const SECURE_OPTS: SecureStore.SecureStoreOptions = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
+const SECURE_OPTS: SecureStore.SecureStoreOptions = {
+  keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+};
 
 import { AuthExpiredError } from './errors';
 export { AuthExpiredError };
@@ -24,10 +26,23 @@ export { AuthExpiredError };
 type Listener = () => void;
 const expiredListeners = new Set<Listener>();
 /** The UI subscribes so ANY expired session (foreground or background) shows the "sign in again" screen. */
-export const onAuthExpired = (fn: Listener): (() => void) => { expiredListeners.add(fn); return () => { expiredListeners.delete(fn); }; };
-const expired = (): AuthExpiredError => { expiredListeners.forEach((f) => f()); return new AuthExpiredError(); };
+export const onAuthExpired = (fn: Listener): (() => void) => {
+  expiredListeners.add(fn);
+  return () => {
+    expiredListeners.delete(fn);
+  };
+};
+const expired = (): AuthExpiredError => {
+  expiredListeners.forEach((f) => f());
+  return new AuthExpiredError();
+};
 
-interface StoredTokens { accessToken: string; refreshToken?: string; expiresAt: number; email?: string }
+interface StoredTokens {
+  accessToken: string;
+  refreshToken?: string;
+  expiresAt: number;
+  email?: string;
+}
 
 const clientId = (): string => {
   const id = Platform.OS === 'ios' ? CONFIG.google.iosClientId : CONFIG.google.androidClientId;
@@ -57,10 +72,18 @@ export async function signIn(): Promise<{ email?: string }> {
   });
   await request.makeAuthUrlAsync(DISCOVERY);
   const result = await request.promptAsync(DISCOVERY);
-  if (result.type !== 'success') throw new Error(result.type === 'cancel' || result.type === 'dismiss' ? 'Sign-in cancelled' : 'Sign-in failed');
+  if (result.type !== 'success')
+    throw new Error(
+      result.type === 'cancel' || result.type === 'dismiss' ? 'Sign-in cancelled' : 'Sign-in failed',
+    );
 
   const token = await AuthSession.exchangeCodeAsync(
-    { clientId: clientId(), code: result.params.code ?? '', redirectUri: redirectUri(), extraParams: { code_verifier: request.codeVerifier ?? '' } },
+    {
+      clientId: clientId(),
+      code: result.params.code ?? '',
+      redirectUri: redirectUri(),
+      extraParams: { code_verifier: request.codeVerifier ?? '' },
+    },
     DISCOVERY,
   );
   const email = await fetchEmail(token.accessToken);
@@ -77,7 +100,9 @@ async function fetchEmail(accessToken: string): Promise<string | undefined> {
   try {
     const r = await fetch(CONFIG.api.userinfo, { headers: { Authorization: `Bearer ${accessToken}` } });
     return r.ok ? ((await r.json()) as { email?: string }).email : undefined;
-  } catch { return undefined; }
+  } catch {
+    return undefined;
+  }
 }
 
 /** Returns a valid access token, refreshing silently when needed. */
@@ -87,7 +112,10 @@ export async function getAccessToken(): Promise<string> {
   if (t.expiresAt - 60_000 > Date.now()) return t.accessToken;
   if (!t.refreshToken) throw expired();
   try {
-    const fresh = await AuthSession.refreshAsync({ clientId: clientId(), refreshToken: t.refreshToken }, DISCOVERY);
+    const fresh = await AuthSession.refreshAsync(
+      { clientId: clientId(), refreshToken: t.refreshToken },
+      DISCOVERY,
+    );
     const next: StoredTokens = {
       accessToken: fresh.accessToken,
       refreshToken: fresh.refreshToken ?? t.refreshToken,
@@ -109,7 +137,14 @@ export const signedInEmail = async (): Promise<string | undefined> => (await loa
 export async function signOut(): Promise<void> {
   const t = await load();
   if (t) {
-    try { await AuthSession.revokeAsync({ token: t.refreshToken ?? t.accessToken, clientId: clientId() }, DISCOVERY); } catch { /* offline: still wipe locally */ }
+    try {
+      await AuthSession.revokeAsync(
+        { token: t.refreshToken ?? t.accessToken, clientId: clientId() },
+        DISCOVERY,
+      );
+    } catch {
+      /* offline: still wipe locally */
+    }
   }
   await SecureStore.deleteItemAsync(STORE_KEY, SECURE_OPTS);
 }

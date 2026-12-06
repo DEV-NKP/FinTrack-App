@@ -5,7 +5,12 @@
  */
 type Node = { v: number; pct: boolean };
 
-const normalise = (s: string): string => s.replace(/[\s,\u00A0]/g, '').replace(/[×✕]/g, '*').replace(/[÷]/g, '/').replace(/[−–—]/g, '-');
+const normalise = (s: string): string =>
+  s
+    .replace(/[\s,\u00A0]/g, '')
+    .replace(/[×✕]/g, '*')
+    .replace(/[÷]/g, '/')
+    .replace(/[−–—]/g, '-');
 
 /** Evaluates `input`. `lenient` ignores a trailing operator while the user is still typing ("100+" -> 100). Returns null when invalid. */
 export function evalExpr(input: string, lenient = false): number | null {
@@ -19,35 +24,60 @@ export function evalExpr(input: string, lenient = false): number | null {
 
   const number = (): number | null => {
     const m = /^(\d+\.?\d*|\.\d+)/.exec(s.slice(i));
-    if (!m) return null; i += m[0].length; const n = Number(m[0]); return Number.isFinite(n) ? n : null;
+    if (!m) return null;
+    i += m[0].length;
+    const n = Number(m[0]);
+    return Number.isFinite(n) ? n : null;
   };
   const primary = (): Node | null => {
     let v: number | null;
-    if (peek() === '(') { i++; const e = expr(); if (!e || peek() !== ')') return null; i++; v = e.v; }
-    else v = number();
+    if (peek() === '(') {
+      i++;
+      const e = expr();
+      if (!e || peek() !== ')') return null;
+      i++;
+      v = e.v;
+    } else v = number();
     if (v === null) return null;
     let pct = false;
-    while (peek() === '%') { i++; v = v / 100; pct = true; }
+    while (peek() === '%') {
+      i++;
+      v = v / 100;
+      pct = true;
+    }
     return { v, pct };
   };
   const factor = (): Node | null => {
-    if (peek() === '-') { i++; const f = factor(); return f ? { v: -f.v, pct: f.pct } : null; }
-    if (peek() === '+') { i++; return factor(); }
+    if (peek() === '-') {
+      i++;
+      const f = factor();
+      return f ? { v: -f.v, pct: f.pct } : null;
+    }
+    if (peek() === '+') {
+      i++;
+      return factor();
+    }
     return primary();
   };
   const term = (): Node | null => {
-    let a = factor(); if (!a) return null;
+    let a = factor();
+    if (!a) return null;
     while (peek() === '*' || peek() === '/') {
-      const op = s[i++]; const b = factor(); if (!b) return null;
+      const op = s[i++];
+      const b = factor();
+      if (!b) return null;
       if (op === '/' && b.v === 0) return null;
       a = { v: op === '*' ? a.v * b.v : a.v / b.v, pct: false };
     }
     return a;
   };
   const expr = (): Node | null => {
-    let a = term(); if (!a) return null;
+    let a = term();
+    if (!a) return null;
     while (peek() === '+' || peek() === '-') {
-      const op = s[i++]; const b = term(); if (!b) return null;
+      const op = s[i++];
+      const b = term();
+      if (!b) return null;
       const delta: number = b.pct ? a.v * b.v : b.v; // "200+10%" -> 200 + 10% of 200
       a = { v: op === '+' ? a.v + delta : a.v - delta, pct: false };
     }
@@ -60,4 +90,5 @@ export function evalExpr(input: string, lenient = false): number | null {
 }
 
 /** True when the text is more than a plain number (has an operator after the first character). */
-export const isExpression = (text: string): boolean => /[+\-*/×÷−()%]/.test(normalise(text).replace(/^[+-]/, ''));
+export const isExpression = (text: string): boolean =>
+  /[+\-*/×÷−()%]/.test(normalise(text).replace(/^[+-]/, ''));

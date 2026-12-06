@@ -5,6 +5,10 @@
  * lands on a real (invisible) screen that returns straight to where the user was.
  */
 export function redirectSystemPath({ path }: { path: string; initial: boolean }): string {
-  try { if (/oauthredirect|oauth2redirect|[?&]code=.*[?&]scope=/i.test(path)) return '/oauthredirect'; } catch { /* fall through */ }
+  try {
+    if (/oauthredirect|oauth2redirect|[?&]code=.*[?&]scope=/i.test(path)) return '/oauthredirect';
+  } catch {
+    /* fall through */
+  }
   return path;
 }

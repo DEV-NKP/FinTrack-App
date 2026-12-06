@@ -12,15 +12,24 @@ export async function gfetch<T>(url: string, init: RequestInit = {}, attempt = 0
   const token = await getAccessToken();
   let res: Response;
   try {
-    res = await fetch(url, { ...init, headers: { Authorization: `Bearer ${token}`, ...(init.headers ?? {}) } });
-  } catch { throw new NetworkError(); }
+    res = await fetch(url, {
+      ...init,
+      headers: { Authorization: `Bearer ${token}`, ...(init.headers ?? {}) },
+    });
+  } catch {
+    throw new NetworkError();
+  }
   if ((res.status === 429 || res.status >= 500) && attempt < 4) {
     await sleep(500 * 2 ** attempt + Math.random() * 250);
     return gfetch<T>(url, init, attempt + 1);
   }
   if (!res.ok) {
     let msg = res.statusText;
-    try { msg = ((await res.json()) as { error?: { message?: string } }).error?.message ?? msg; } catch { /* ignore */ }
+    try {
+      msg = ((await res.json()) as { error?: { message?: string } }).error?.message ?? msg;
+    } catch {
+      /* ignore */
+    }
     throw new GoogleApiError(res.status, msg);
   }
   return (await res.json()) as T;
@@ -47,18 +56,26 @@ export const sheetsApi = {
   /** Write many ranges at once. RAW: no locale parsing; we send serial dates and plain numbers. */
   async batchUpdate(id: string, data: { range: string; values: Cell[][] }[]): Promise<void> {
     await gfetch(`${base(id)}/values:batchUpdate`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ valueInputOption: 'RAW', data: data.map((d) => ({ ...d, majorDimension: 'ROWS' })) }),
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        valueInputOption: 'RAW',
+        data: data.map((d) => ({ ...d, majorDimension: 'ROWS' })),
+      }),
     });
   },
   /** Clear values only (formatting, validation and formulas elsewhere stay untouched). */
   async batchClear(id: string, ranges: string[]): Promise<void> {
     await gfetch(`${base(id)}/values:batchClear`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ranges }),
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ranges }),
     });
   },
   async sheetTitles(id: string): Promise<string[]> {
-    const m = await gfetch<{ sheets: { properties: { title: string } }[] }>(`${base(id)}?fields=sheets.properties.title`);
+    const m = await gfetch<{ sheets: { properties: { title: string } }[] }>(
+      `${base(id)}?fields=sheets.properties.title`,
+    );
     return m.sheets.map((s) => s.properties.title);
   },
 };

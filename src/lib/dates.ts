@@ -29,7 +29,8 @@ export const addMonths = (iso: string, n: number): string => {
 };
 /** Excel DATEDIF(a,b,"m"): complete months between a and b (b >= a). */
 export const monthsBetween = (a: string, b: string): number => {
-  const da = parseIso(a), db = parseIso(b);
+  const da = parseIso(a),
+    db = parseIso(b);
   let m = (db.getUTCFullYear() - da.getUTCFullYear()) * 12 + (db.getUTCMonth() - da.getUTCMonth());
   if (db.getUTCDate() < da.getUTCDate()) m -= 1;
   return Math.max(0, m);
