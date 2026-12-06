@@ -46,12 +46,12 @@ export default function Home() {
       action={<><ProfileButton /><IconButton icon={hideAmounts ? 'eye-off-outline' : 'eye-outline'} label={hideAmounts ? 'Show amounts' : 'Hide amounts'} onPress={() => set({ hideAmounts: !hideAmounts })} /></>}>
       <SyncBanner />
       <Card tint={c.primary} style={{ gap: 6, borderWidth: 0 }}>
-        <T v="caption" color={c.onPrimary} style={{ opacity: 0.85 }}>{simple ? 'MONEY YOU HAVE' : 'NET WORTH'}</T>
-        <Amount value={simple ? d.totalBalance : d.netWorth} v="display" color={c.onPrimary} />
+        <T v="caption" color={c.onPrimary} style={{ opacity: 0.85 }}>{simple ? 'MONEY YOU HAVE' : 'Cash & bank'}</T>
+        <Amount value={d.totalBalance} v="display" color={c.onPrimary} />
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', gap: 8 }}>
           <View style={{ flex: 1 }}>
-            {!simple ? <><T v="caption" color={c.onPrimary} style={{ opacity: 0.85 }}>Cash & bank · Invested · Loans</T>
-              <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}><Amount value={d.totalBalance} v="body" color={c.onPrimary} opts={{ compact: true }} /><Amount value={d.investValue} v="body" color={c.onPrimary} opts={{ compact: true }} /><Amount value={-d.loanOut} v="body" color={c.onPrimary} opts={{ compact: true }} /></View></> : null}
+            {!simple ? <><T v="caption" color={c.onPrimary} style={{ opacity: 0.85 }}>Net Worth · Invested · Loans</T>
+              <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}><Amount value={d.netWorth} v="body" color={c.onPrimary} opts={{ compact: true }} /><Amount value={d.investValue} v="body" color={c.onPrimary} opts={{ compact: true }} /><Amount value={-d.loanOut} v="body" color={c.onPrimary} opts={{ compact: true }} /></View></> : null}
           </View>
           <Sparkline values={series} color={c.onPrimary} width={120} height={44} />
         </View>
