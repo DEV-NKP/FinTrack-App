@@ -63,7 +63,7 @@ export async function runAlerts(d: Derived, f: FormatPrefs): Promise<number> {
     sent++;
   }
   useAlerts.getState().setNotified(fired.map((x) => x.key));
-  await Notifications.cancelAllScheduledNotificationsAsync();
+  await cancelAlertSchedule();
   for (const s of buildSchedule(st.rules, ctx, new Date())) {
     await Notifications.scheduleNotificationAsync({
       content: { title: s.title, body: s.body },
@@ -71,6 +71,12 @@ export async function runAlerts(d: Derived, f: FormatPrefs): Promise<number> {
     });
   }
   return sent;
+}
+/** Cancels the reminders made from alert rules. Goal / bill due reminders (identifier `due:...`) are left alone. */
+export async function cancelAlertSchedule(): Promise<void> {
+  const all = await Notifications.getAllScheduledNotificationsAsync();
+  for (const n of all)
+    if (!n.identifier.startsWith('due:')) await Notifications.cancelScheduledNotificationAsync(n.identifier);
 }
 export async function cancelAllAlerts(): Promise<void> {
   await Notifications.cancelAllScheduledNotificationsAsync();

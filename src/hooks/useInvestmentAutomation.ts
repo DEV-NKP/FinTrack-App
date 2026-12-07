@@ -1,6 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
-import { dueSteps, notifyPayouts, runInvestmentAutomation } from '@/services/investmentAutomation';
+import {
+  dueSteps,
+  notifyPayouts,
+  runInvestmentAutomation,
+  stepSignature,
+} from '@/services/investmentAutomation';
 import { useFormatPrefs } from '@/state/prefs';
 import { useRepo, useTxActions } from '@/state/data';
 import { useDerived } from '@/state/derived';
@@ -27,9 +32,7 @@ export function useInvestmentAutomation(): void {
     if (!d || !repo || !online || isFetching || running.current) return;
     const steps = dueSteps(d, fmt);
     if (!steps.length) return;
-    const signature = steps
-      .map((x) => (x.kind === 'tx' ? x.tx.id : `${x.kind}:${'row' in x ? x.row : x.key}`))
-      .join('|');
+    const signature = steps.map(stepSignature).join('|');
     const attempts = tries.current.get(signature) ?? 0;
     if (attempts >= 3) return;
     tries.current.set(signature, attempts + 1);

@@ -34,6 +34,7 @@ import {
 } from '@/ui/primitives';
 import { Ring, Sparkline } from '@/ui/charts';
 import { PayoutsCard } from '@/features/PayoutsCard';
+import { DuesCard } from '@/features/DuesCard';
 
 /** One of the three small cards under the main balance (Net worth / Invested / Loans). */
 function SummaryColumn({
@@ -197,6 +198,7 @@ export default function Home() {
         {!simple ? quick('Invest', 'sprout-outline', 'Investment', c.invest) : null}
       </View>
 
+      <DuesCard d={d} />
       <PayoutsCard d={d} />
 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -205,6 +207,12 @@ export default function Home() {
           count={d.alerts.budgetsExceeded}
           to="/budgets"
           icon="chart-donut"
+        />
+        <AlertChip
+          label="payments to confirm"
+          count={d.alerts.duePayments}
+          to="/dues"
+          icon="clipboard-alert-outline"
         />
         <AlertChip label="bills / EMIs due" count={d.alerts.billsDue} to="/calendar" icon="calendar-alert" />
         <AlertChip

@@ -1,6 +1,7 @@
 import { accountBalances, categoryBreakdown, monthTotals } from '@/domain/aggregate';
 import { budgetLines, viewGoal } from '@/domain/budget';
 import { anomalies, duplicates, healthScore, safeToSpend } from '@/domain/insights';
+import { planSchedules } from '@/domain/schedules';
 import { viewInvestment } from '@/domain/investments';
 import { PAYOUT_ID_PREFIX, upcomingPayouts } from '@/domain/investmentLinks';
 import { viewLoan } from '@/domain/loans';
@@ -11,7 +12,10 @@ import type { AppData } from './data';
 export const shiftMonth = (ym: string, n: number) => addMonths(`${ym}-01`, n).slice(0, 7);
 
 /** Pure: turns the raw Sheet data into everything the screens (and background alerts) need. */
-export function buildDerived(data: AppData, o: { today: string; ym: string; safeExclude: string[] }) {
+export function buildDerived(
+  data: AppData,
+  o: { today: string; ym: string; safeExclude: string[]; defaultAccount?: string },
+) {
   const { today, ym, safeExclude } = o;
   const txs = [...data.transactions].sort((a, b) =>
     a.date === b.date ? b.row - a.row : b.date.localeCompare(a.date),
@@ -32,6 +36,17 @@ export function buildDerived(data: AppData, o: { today: string; ym: string; safe
       daysBetween(t.date, today) >= 0 &&
       daysBetween(t.date, today) <= 14,
   );
+  // Goal and bill payments: which are due (waiting for Paid), which the app records by itself, which are coming.
+  const plans = data.plans ?? {};
+  const schedule = planSchedules({
+    goals: data.goals,
+    recurring: data.recurring,
+    plans,
+    txIds: new Set(txs.map((t) => t.id)),
+    today,
+    accounts: data.accounts.map((a) => a.name),
+    fallbackAccount: o.defaultAccount || data.accounts[0]?.name || '',
+  });
   const loans = data.loans.map((l) => viewLoan(l, today, cfg.dueAlertDays));
   const goals = data.goals.map((g) => viewGoal(g, today));
   const budget = budgetLines(data.categories, txs, ym, data.keywords, cfg.warnThreshold);
@@ -53,6 +68,8 @@ export function buildDerived(data: AppData, o: { today: string; ym: string; safe
     ym,
     balances,
     links,
+    plans,
+    schedule,
     payouts,
     received,
     totalBalance,
@@ -79,6 +96,7 @@ export function buildDerived(data: AppData, o: { today: string; ym: string; safe
       billsDue:
         recurring.filter((r) => r.status !== 'Upcoming').length +
         loans.filter((l) => l.status === 'EMI due soon').length,
+      duePayments: schedule.dues.length,
       txIssues: txs.filter((t) => t.check && t.check !== 'OK').length,
     },
   };

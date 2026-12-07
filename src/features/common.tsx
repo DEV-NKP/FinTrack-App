@@ -3,6 +3,7 @@ import React from 'react';
 import { Pressable, View } from 'react-native';
 import { resolveCategory } from '@/domain/aggregate';
 import { typeIcon } from '@/domain/categoryMeta';
+import { isAutoId } from '@/domain/sources';
 import { useOnline } from '@/hooks/useOnline';
 import { useQueue } from '@/hooks/useQueue';
 import { fmtDate, monthLabel, pct } from '@/lib/format';
@@ -101,7 +102,7 @@ export function TxRow({
           color={t.type === 'Investment' ? c.invest : t.type === 'Transfer' ? c.info : undefined}
         />
       }
-      rightSub={t.date ? fmtDate(t.date).slice(0, -5) : ''}
+      rightSub={`${t.date ? fmtDate(t.date).slice(0, -5) : ''}${isAutoId(t.id) ? ' · Auto' : ''}`}
     />
   );
 }

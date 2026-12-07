@@ -1,6 +1,7 @@
 import { addMonths } from '@/lib/dates';
 import { Investment, InvestmentLink, NewTransaction, Transaction } from '@/types';
 import { InvestmentView, viewInvestment } from './investments';
+import { autoId, hash } from './sources';
 
 /**
  * Bank automation for FDR / DPS / other investments.
@@ -13,13 +14,10 @@ import { InvestmentView, viewInvestment } from './investments';
 export const linkKey = (i: Pick<Investment, 'name' | 'start'>): string =>
   `${i.name.trim().toLowerCase()}|${i.start}`;
 
-const hash = (s: string): string => {
-  let h = 5381;
-  for (const ch of s) h = ((h << 5) + h + ch.charCodeAt(0)) >>> 0;
-  return h.toString(36);
-};
-const autoId = (kind: string, key: string, date: string, part = ''): string =>
-  `auto:${kind}:${hash(key)}:${date}${part ? ':' + part : ''}`;
+/** Id that ties automatic entries to this investment. Links made by older versions have none: it is derived from the key. */
+export const sourceOf = (link: InvestmentLink | undefined, key: string): string =>
+  link?.sourceId ?? hash(key);
+
 /** Ids created by a maturity payout all start with this. */
 export const PAYOUT_ID_PREFIX = 'auto:mat:';
 
@@ -83,38 +81,64 @@ const MAX_RENEWALS = 12;
 
 export function planInvestmentAutomation(input: PlanInput): Step[] {
   const { today, links, fmt } = input;
-  const seen = new Set(input.txs.map((t) => t.id));
   const steps: Step[] = [];
-  const addTx = (tx: NewTransaction, message?: string) => {
-    if (seen.has(tx.id)) return;
-    seen.add(tx.id);
-    steps.push({ kind: 'tx', tx, message });
-  };
+  // Ids already recorded in the Sheet. The planner never creates an id twice.
+  const seen = new Set(input.txs.map((t) => t.id));
 
   for (const inv of input.investments) {
     if (inv.status !== 'Active') continue;
     const key = linkKey(inv);
     const link = links[key];
     if (!link?.bank || !input.accounts.includes(link.bank)) continue;
+
     const bank = link.bank;
+    const sid = sourceOf(link, key);
+    // The same link, with its source id saved so renewals (which change the key) keep the same source.
+    const owned: InvestmentLink = { ...link, sourceId: sid };
     const lumpSum = inv.method !== 'DPS';
+    const label = `${inv.type} ${inv.name}`;
+    // Entries the user deleted are remembered, so they do not come back.
+    const blocked = new Set(link.suppressed ?? []);
+    const addTx = (tx: NewTransaction, message?: string) => {
+      if (seen.has(tx.id) || blocked.has(tx.id)) return;
+      seen.add(tx.id);
+      steps.push({ kind: 'tx', tx, message });
+    };
+    const entry = (
+      id: string,
+      date: string,
+      type: NewTransaction['type'],
+      category: string,
+      amount: number,
+      note: string,
+    ) =>
+      ({
+        id,
+        date,
+        type,
+        account: bank,
+        toAccount: '',
+        category,
+        amount,
+        payment: '',
+        note,
+      }) satisfies NewTransaction;
 
     // 1) Money going IN to the investment.
     if (link.recordPayments && lumpSum) {
       // FDR etc.: one payment on the start date (never repeated after a renewal).
       if (inv.start <= today && inv.start >= link.autoFrom && link.openingDone !== inv.start) {
-        addTx({
-          id: autoId('open', key, inv.start),
-          date: inv.start,
-          type: 'Investment',
-          account: bank,
-          toAccount: '',
-          category: '',
-          amount: inv.amount,
-          payment: '',
-          note: `${inv.type} opened: ${inv.name} (auto)`,
-        });
-        steps.push({ kind: 'link', key, link: { ...link, openingDone: inv.start } });
+        addTx(
+          entry(
+            autoId('open', sid, inv.start),
+            inv.start,
+            'Investment',
+            '',
+            inv.amount,
+            `${label} opened (auto)`,
+          ),
+        );
+        steps.push({ kind: 'link', key, link: { ...owned, openingDone: inv.start } });
       }
     } else if (link.recordPayments) {
       // DPS: one instalment per month, from the first automatic day up to today.
@@ -122,75 +146,77 @@ export function planInvestmentAutomation(input: PlanInput): Step[] {
         const date = addMonths(inv.start, k);
         if (date > today) break;
         if (date < link.autoFrom) continue;
-        addTx({
-          id: autoId('dps', key, date),
-          date,
-          type: 'Investment',
-          account: bank,
-          toAccount: '',
-          category: '',
-          amount: inv.amount,
-          payment: '',
-          note: `DPS instalment ${k + 1}/${inv.tenureMonths}: ${inv.name} (auto)`,
-        });
+        const note = `DPS instalment ${k + 1}/${inv.tenureMonths}: ${inv.name} (auto)`;
+        addTx(entry(autoId('dps', sid, date), date, 'Investment', '', inv.amount, note));
       }
     }
 
-    // 2) Money coming OUT at maturity (possibly several times if the app was not opened for a long while).
+    // 2) Money coming OUT at maturity.
+    // Maturities before the day the link was made already happened in real life: nothing is recorded for them, an
+    // auto-renewing investment is just moved forward to its current cycle. Only maturities from the link day on pay out.
     let cur: Omit<Investment, 'row'> = inv;
     let curKey = key;
-    let curLink = link;
+    let curLink = owned;
+    let movedForward = false;
     for (let n = 0; n < MAX_RENEWALS; n++) {
       const view = viewInvestment({ ...cur, row: inv.row }, today, 0);
       if (view.maturity > today) break;
+      const renews = inv.method !== 'DPS' && curLink.renew !== 'None';
+
+      if (view.maturity < link.autoFrom) {
+        if (!renews) break; // matured before it was linked and does not renew: leave it for the user to close
+        cur = { ...cur, start: view.maturity };
+        movedForward = true;
+        continue;
+      }
+      if (movedForward) {
+        // Save the silent move-forward before recording the first real payout.
+        curLink = { ...curLink, openingDone: cur.start };
+        steps.push({ kind: 'renew', oldKey: curKey, investment: cur, row: inv.row, link: curLink });
+        curKey = linkKey(cur);
+        movedForward = false;
+      }
+
       const pay = expectedPayout(view, curLink);
-      const id = (part: string) => autoId('mat', curKey, view.maturity, part);
-      const label = `${inv.type} ${inv.name}`;
+      const id = (part: string) => autoId('mat', sid, view.maturity, part);
       const message = pay.renews
         ? `${label} matured. About ${fmt(pay.interestNet)} interest went to ${bank} and it was renewed.`
         : `${label} matured. About ${fmt(pay.toBank)} was added to ${bank} (an estimate - check your bank, tax may differ).`;
       if (pay.principalBack > 0)
         addTx(
-          {
-            id: id('principal'),
-            date: view.maturity,
-            type: 'Investment',
-            account: bank,
-            toAccount: '',
-            category: '',
-            amount: -pay.principalBack,
-            payment: '',
-            note: `${label} matured: principal back (auto)`,
-          },
+          entry(
+            id('principal'),
+            view.maturity,
+            'Investment',
+            '',
+            -pay.principalBack,
+            `${label} matured: principal back (auto)`,
+          ),
           message,
         );
       if (pay.interestNet > 0)
         addTx(
-          {
-            id: id('interest'),
-            date: view.maturity,
-            type: 'Income',
-            account: bank,
-            toAccount: '',
-            category: input.interestCategory,
-            amount: pay.interestNet,
-            payment: '',
-            note: `${label} interest after tax (auto estimate - edit if your bank paid a different amount)`,
-          },
+          entry(
+            id('interest'),
+            view.maturity,
+            'Income',
+            input.interestCategory,
+            pay.interestNet,
+            `${label} interest after tax (auto estimate - edit if your bank paid a different amount)`,
+          ),
           message,
         );
       if (pay.reinvested > 0)
-        addTx({
-          id: id('reinvest'),
-          date: view.maturity,
-          type: 'Investment',
-          account: bank,
-          toAccount: '',
-          category: '',
-          amount: pay.reinvested,
-          payment: '',
-          note: `${label} renewed with interest (auto)`,
-        });
+        addTx(
+          entry(
+            id('reinvest'),
+            view.maturity,
+            'Investment',
+            '',
+            pay.reinvested,
+            `${label} renewed with interest (auto)`,
+          ),
+        );
 
       if (!pay.renews) {
         steps.push({ kind: 'close', row: inv.row, key: curKey });
@@ -201,11 +227,14 @@ export function planInvestmentAutomation(input: PlanInput): Step[] {
         start: view.maturity,
         amount: cents(cur.amount + pay.reinvested),
       };
-      const nextKey = linkKey(next);
       curLink = { ...curLink, openingDone: next.start };
       steps.push({ kind: 'renew', oldKey: curKey, investment: next, row: inv.row, link: curLink });
       cur = next;
-      curKey = nextKey;
+      curKey = linkKey(next);
+    }
+    if (movedForward) {
+      curLink = { ...curLink, openingDone: cur.start };
+      steps.push({ kind: 'renew', oldKey: curKey, investment: cur, row: inv.row, link: curLink });
     }
   }
   return steps;

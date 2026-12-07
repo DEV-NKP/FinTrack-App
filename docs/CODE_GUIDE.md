@@ -25,3 +25,8 @@
 `src/services/investmentAutomation.ts` carries the plan out; `src/hooks/useInvestmentAutomation.ts` runs it when data loads.
 Every transaction it makes has a fixed id (`auto:...`), so running twice never records twice.
 Links are stored in the hidden `_App` sheet (rows 6+) and on the phone (`src/services/sheet/linkStore.ts`).
+
+## Goal and bill payments
+`src/domain/schedules.ts` decides what is due, automatic or coming up (pure, tested). `src/domain/sources.ts` defines the
+`auto:<kind>:<sourceId>:<date>` id that ties every automatic transaction to its source. `src/domain/suppress.ts` remembers deleted
+entries. Plans are stored with `src/services/sheet/metaStore.ts`. Screens: `app/dues.tsx`, `app/auto-entries.tsx`.

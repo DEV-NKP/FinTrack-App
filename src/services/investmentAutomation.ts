@@ -1,11 +1,14 @@
 import * as Notifications from 'expo-notifications';
-import { planInvestmentAutomation, Step } from '@/domain/investmentLinks';
+import { linkKey, planInvestmentAutomation, Step } from '@/domain/investmentLinks';
+import { ScheduleStep } from '@/domain/schedules';
 import { money, FormatPrefs } from '@/lib/format';
 import type { Derived } from '@/state/buildDerived';
 import { NewTransaction } from '@/types';
 import { ensurePermission } from './alertRunner';
 import { SheetRepository } from './sheet/repository';
-import { linkKey } from '@/domain/investmentLinks';
+
+/** Everything the app can do by itself: bank entries for investments, goal savings and bills that need no confirmation. */
+export type AutoStep = Step | ScheduleStep;
 
 /** What running the automation did, so the caller can refresh screens and tell the user. */
 export interface AutomationResult {
@@ -18,8 +21,8 @@ const interestCategory = (d: Derived): string =>
   d.data.categories.find((c) => c.type === 'Income' && c.name === 'Investment Returns')?.name ?? '';
 
 /** The steps that are due right now (nothing is changed yet). */
-export function dueSteps(d: Derived, fmt: FormatPrefs): Step[] {
-  return planInvestmentAutomation({
+export function dueSteps(d: Derived, fmt: FormatPrefs): AutoStep[] {
+  const investments = planInvestmentAutomation({
     investments: d.data.investments,
     links: d.links,
     txs: d.txs,
@@ -28,14 +31,22 @@ export function dueSteps(d: Derived, fmt: FormatPrefs): Step[] {
     interestCategory: interestCategory(d),
     fmt: (n) => money(n, { ...fmt, hideAmounts: false, decimals: 0 }),
   });
+  return [...investments, ...d.schedule.autoSteps];
+}
+
+/** A short text that identifies a step, used to stop a step that keeps failing from being retried forever. */
+export function stepSignature(x: AutoStep): string {
+  if (x.kind === 'tx') return x.tx.id;
+  if (x.kind === 'goalSaved') return `goalSaved:${x.goal.row}:${x.add}`;
+  return `${x.kind}:${'row' in x ? x.row : x.key}`;
 }
 
 /**
- * Carries out the due steps: bank transactions first (through the offline queue), then renew/close the investment row.
+ * Carries out the due steps: bank transactions first (through the offline queue), then the investment row or goal.
  * Safe to run again after a failure - every transaction has a fixed id and rows are only changed once.
  */
 export async function runInvestmentAutomation(
-  steps: Step[],
+  steps: AutoStep[],
   repo: SheetRepository,
   addTransaction: (tx: NewTransaction) => Promise<void>,
 ): Promise<AutomationResult> {
@@ -43,7 +54,11 @@ export async function runInvestmentAutomation(
   for (const step of steps) {
     if (step.kind === 'tx') {
       await addTransaction(step.tx);
-      if (step.message && !messages.includes(step.message)) messages.push(step.message);
+      const message = 'message' in step ? step.message : undefined;
+      if (message && !messages.includes(message)) messages.push(message);
+    } else if (step.kind === 'goalSaved') {
+      const { row: _row, ...goal } = step.goal;
+      await repo.goals.update(step.goal.row, { ...goal, saved: step.goal.saved + step.add });
     } else if (step.kind === 'renew') {
       await repo.investments.update(step.row, step.investment);
       await repo.saveInvestmentLink(step.oldKey, null);
@@ -63,7 +78,7 @@ export async function notifyPayouts(messages: string[]): Promise<void> {
   if (!messages.length || !(await ensurePermission(false))) return;
   for (const body of messages)
     await Notifications.scheduleNotificationAsync({
-      content: { title: 'Investment payout', body },
+      content: { title: 'Investment payout', body, data: { route: '/' } },
       trigger: null,
     });
 }

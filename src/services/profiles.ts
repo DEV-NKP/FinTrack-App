@@ -12,14 +12,12 @@ const snapshot = (): ProfilePrefs => {
   };
 };
 const apply = (x?: ProfilePrefs) =>
-  usePrefs
-    .getState()
-    .set({
-      defaultAccount: x?.defaultAccount ?? '',
-      defaultPayment: x?.defaultPayment ?? '',
-      safeExclude: x?.safeExclude ?? [],
-      categoryMeta: x?.categoryMeta ?? {},
-    });
+  usePrefs.getState().set({
+    defaultAccount: x?.defaultAccount ?? '',
+    defaultPayment: x?.defaultPayment ?? '',
+    safeExclude: x?.safeExclude ?? [],
+    categoryMeta: x?.categoryMeta ?? {},
+  });
 
 /** Keeps each Google account's profile list on the phone up to date. Call once at app start. */
 export function startProfileSync(): () => void {

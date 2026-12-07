@@ -87,7 +87,9 @@ export function PayoutsCard({ d }: { d: Derived }) {
                       : ' · link a bank to receive it automatically'}
                   </T>
                 </View>
-                <Amount value={p.toBank} v="headline" tone="income" opts={{ compact: true }} />
+                <View style={{ flexShrink: 0 }}>
+                  <Amount value={p.toBank} v="headline" tone="income" opts={{ compact: true }} />
+                </View>
               </View>
             </View>
           );
@@ -95,9 +97,14 @@ export function PayoutsCard({ d }: { d: Derived }) {
         {dueTotal > 0 ? (
           <>
             <Divider />
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingTop: 6 }}>
-              <T muted>Coming to your bank this month (after tax, estimate)</T>
-              <Amount value={dueTotal} v="headline" tone="income" />
+            {/* The label may wrap onto two lines; the amount never leaves the card. */}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 6 }}>
+              <T muted style={{ flex: 1, flexShrink: 1 }}>
+                Coming to your bank this month (after tax, estimate)
+              </T>
+              <View style={{ flexShrink: 0 }}>
+                <Amount value={dueTotal} v="headline" tone="income" opts={{ compact: true }} />
+              </View>
             </View>
           </>
         ) : null}

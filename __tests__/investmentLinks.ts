@@ -128,6 +128,56 @@ steps = planInvestmentAutomation({
 });
 assert.equal(steps.filter((s) => s.kind === 'renew').length, 3);
 
+// No back-dating: an FDR that renews since 2020 but is linked today records nothing for the past, and only moves forward.
+const old: Investment = { ...fdr, name: 'UCB FDR', start: '2020-12-19', tenureMonths: 12 };
+steps = planInvestmentAutomation({
+  ...base,
+  investments: [old],
+  links: { [linkKey(old)]: link({ renew: 'Principal', autoFrom: '2026-12-07', openingDone: '2020-12-19' }) },
+  today: '2026-12-07',
+});
+assert.equal(txs(steps).length, 0);
+const fwd = steps.find((s) => s.kind === 'renew');
+assert.ok(fwd && fwd.kind === 'renew');
+assert.equal(fwd.investment.start, '2025-12-19');
+assert.equal(steps.filter((s) => s.kind === 'renew').length, 1);
+// ...and when that cycle really matures after the link day, it pays out once.
+steps = planInvestmentAutomation({
+  ...base,
+  investments: [fwd.investment as Investment],
+  links: { [linkKey(fwd.investment)]: fwd.link },
+  today: '2026-12-19',
+});
+assert.equal(txs(steps).filter((x) => x.type === 'Income').length, 1);
+// Without renew, a maturity before the link day is left alone (nothing recorded, not closed).
+steps = planInvestmentAutomation({
+  ...base,
+  investments: [old],
+  links: { [linkKey(old)]: link({ autoFrom: '2026-12-07', openingDone: '2020-12-19' }) },
+  today: '2026-12-07',
+});
+assert.equal(steps.length, 0);
+
+// Every automatic entry carries its source id, and deleted ones (suppressed) never return.
+steps = planInvestmentAutomation({
+  ...base,
+  investments: [fdr],
+  links: { [linkKey(fdr)]: link({ sourceId: 'S1' }) },
+  today: '2026-12-06',
+});
+assert.ok(txs(steps).every((x) => x.id.startsWith('auto:mat:S1:2026-12-01')));
+const blockedId = txs(steps).find((x) => x.type === 'Income')!.id;
+steps = planInvestmentAutomation({
+  ...base,
+  investments: [fdr],
+  links: { [linkKey(fdr)]: link({ sourceId: 'S1', suppressed: [blockedId] }) },
+  today: '2026-12-06',
+});
+assert.equal(
+  txs(steps).some((x) => x.id === blockedId),
+  false,
+);
+
 // DPS: instalments from autoFrom up to today, none in the future, none before autoFrom.
 const dl = link({ autoFrom: '2026-10-05' });
 steps = planInvestmentAutomation({

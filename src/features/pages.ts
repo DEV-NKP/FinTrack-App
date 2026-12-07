@@ -25,6 +25,28 @@ export const GROUPS: PageGroup[] = [
 /** One registry feeds the More menu, global search and the Plan hub, so nothing is ever hard to find. */
 export const PAGES: PageDef[] = [
   {
+    id: 'dues',
+    title: 'Due payments',
+    desc: 'Goal savings, bills and subscriptions waiting for you to confirm',
+    route: '/dues',
+    icon: 'clipboard-alert-outline',
+    keywords: 'due pay paid bill subscription goal saving confirm overdue reminder',
+    group: 'Money',
+    level: 'simple',
+    color: '#FF7A2F',
+  },
+  {
+    id: 'auto-entries',
+    title: 'Automatic transactions',
+    desc: 'Everything FinTrack recorded for FDR, DPS, goals and bills - edit or delete',
+    route: '/auto-entries',
+    icon: 'robot-outline',
+    keywords: 'auto automatic fdr dps goal bill generated delete edit source',
+    group: 'Money',
+    level: 'simple',
+    color: '#2F6BFF',
+  },
+  {
     id: 'profiles',
     title: 'Profiles & Sheets',
     desc: 'Switch person, or add another Sheet (e.g. spouse, family)',

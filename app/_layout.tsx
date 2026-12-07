@@ -11,6 +11,8 @@ import { getRepo } from '@/state/data';
 import { useSession } from '@/state/session';
 import { startProfileSync } from '@/services/profiles';
 import { useInvestmentAutomation } from '@/hooks/useInvestmentAutomation';
+import { useDueNotifications } from '@/hooks/useDueNotifications';
+import * as Notifications from 'expo-notifications';
 import { useTheme } from '@/theme/useTheme';
 import { useDerived } from '@/state/derived';
 import { useAlerts } from '@/state/alerts';
@@ -39,6 +41,13 @@ function Shell() {
   const fmtPrefs = useFormatPrefs();
   const alertsOn = useAlerts((a) => a.enabled);
   useInvestmentAutomation();
+  useDueNotifications();
+  // Tapping a notification opens the screen it names (for example the due payments).
+  const lastResponse = Notifications.useLastNotificationResponse();
+  useEffect(() => {
+    const route = lastResponse?.notification.request.content.data?.route;
+    if (typeof route === 'string' && id && route !== '/') router.push(route as never);
+  }, [lastResponse]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     void initQueue();
   }, []);

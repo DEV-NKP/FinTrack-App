@@ -6,6 +6,8 @@ import { SheetRepository } from '@/services/sheet/repository';
 import { applyPending } from '@/domain/pending';
 import { friendlyError } from '@/services/google/errors';
 import { enqueue, flush, pendingFor } from '@/services/sync/offlineQueue';
+import { isAutoId } from '@/domain/sources';
+import { suppressId } from '@/domain/suppress';
 import { NewTransaction } from '@/types';
 import { useToast } from '@/ui/toast';
 import { useSession } from './session';
@@ -104,21 +106,50 @@ export function useTxActions() {
     },
     [patch, sync, repo?.spreadsheetId],
   );
+  /**
+   * Remember that an automatic entry was deleted (or bring it back on Undo), so the investment / goal / bill that created it
+   * does not create it again. The in-memory copy changes first, so nothing is re-created before the save finishes.
+   */
+  const remember = useCallback(
+    async (txId: string, deleted: boolean) => {
+      if (!repo || !isAutoId(txId)) return;
+      const current = qc.getQueryData<AppData>(key);
+      if (!current) return;
+      const { data: next, change } = suppressId(
+        { links: current.links ?? {}, plans: current.plans ?? {} },
+        txId,
+        deleted,
+      );
+      if (!change) return;
+      patch((d) => ({ ...d, links: next.links, plans: next.plans }));
+      try {
+        if (change.kind === 'link') await repo.saveInvestmentLink(change.key, change.value);
+        else await repo.savePlan(change.key, change.value);
+      } catch {
+        /* the phone copy is still updated; the Sheet copy is retried the next time the entry is changed */
+      }
+    },
+    [qc, repo, patch], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const remove = useCallback(
-    async (tx: NewTransaction) => {
+    async (tx: NewTransaction, opts: { silent?: boolean } = {}) => {
+      const remembered = remember(tx.id, true);
       patch((d) => ({ ...d, transactions: d.transactions.filter((t) => t.id !== tx.id) }));
       await enqueue({ kind: 'tx.delete', txId: tx.id }, repo?.spreadsheetId);
-      toast('Transaction deleted', {
-        actionLabel: 'Undo',
-        onAction: () => {
-          void add(tx);
-        },
-      });
+      if (!opts.silent)
+        toast('Transaction deleted', {
+          actionLabel: 'Undo',
+          onAction: () => {
+            void remember(tx.id, false);
+            void add(tx);
+          },
+        });
+      await remembered;
       await sync();
     },
-    [patch, sync, toast, add, repo?.spreadsheetId],
+    [patch, sync, toast, add, remember, repo?.spreadsheetId],
   );
-  return { add, update, remove, sync };
+  return { add, update, remove, sync, rememberDeleted: remember };
 }
 
 export type TableKey =

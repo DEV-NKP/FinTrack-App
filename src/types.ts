@@ -107,4 +107,35 @@ export interface InvestmentLink {
   autoFrom: string;
   /** Start date of the lump-sum payment the app already recorded, so a renewal does not record it again. */
   openingDone?: string;
+  /** Ties every automatic transaction back to this investment. Older links have none; their id is derived from the key. */
+  sourceId?: string;
+  /** Transaction ids the user deleted. They are never created again. */
+  suppressed?: string[];
+}
+
+/**
+ * Payment plan for a savings goal or a recurring bill / subscription / salary.
+ * Stored in the hidden `_App` sheet (the Goals and Recurring tabs have no spare column).
+ */
+export interface SchedulePlan {
+  /** Ties every automatic transaction back to this goal / bill. */
+  sourceId: string;
+  /** true: each payment waits for the Paid button and shows as due. false: it is recorded by itself on its date. */
+  confirm: boolean;
+  /** Phone notification when a payment becomes due (only used when `confirm` is on). */
+  notify: boolean;
+  /** Goals: account the money leaves. (Bills use the account of the recurring item.) */
+  account: string;
+  /** Goals: savings account the money moves into. Empty = just set aside (recorded as an investment entry). */
+  toAccount: string;
+  /** Goals: money saved per payment. */
+  amount: number;
+  /** Goals: how the amount was chosen. */
+  mode: 'monthly' | 'byDate';
+  /** First payment date. Never earlier than the day the plan was created: nothing is back-filled. */
+  startFrom: string;
+  /** Transaction ids the user deleted or skipped. They are never created again. */
+  suppressed: string[];
+  /** The user has seen the "goal reached" message. */
+  celebrated?: boolean;
 }

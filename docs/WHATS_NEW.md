@@ -1,3 +1,15 @@
+# Update 4 (Dec 2026)
+
+| Issue / request | What was done |
+|---|---|
+| Payout text ran outside the card | The label now wraps and the amount stays inside the card. |
+| Auto FDR created entries back to 2020 | Nothing is recorded for dates before you link a bank. An auto-renewing FDR is only moved forward to its current cycle; real payouts start from the link day. |
+| Hard to find / fix auto entries | Every automatic entry now carries its source (FDR, DPS, goal or bill). **Automatic transactions** button on each source, and a page (More > Automatic transactions) with everything grouped: edit, delete one, or delete all. Deleted entries are remembered and never come back. Earlier wrong entries show under "source no longer linked" so you can clear them. Rows are tagged Auto in Activity. |
+| Goals had no payments | Goal: save a fixed amount monthly, or reach the target by a date (amount worked out). Pay from one account into a savings account. |
+| Recurring bills / subscriptions | **Track payments** per item (also income such as salary). |
+| Confirm or automatic | **Ask me before recording**: on = shows as Due (Home card, Due payments page, notification, morning reminder) with Paid / Skip until confirmed, every missed month listed. Off = recorded automatically, no alert. Paid creates the transaction (and raises the goal's Saved). |
+| Goal completed | Congratulations card and notification. |
+
 # Update 3 (Dec 2026)
 
 | Request | What was done |

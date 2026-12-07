@@ -44,6 +44,10 @@ const accountNames = (d: AppData) => d.accounts.map((a) => a.name);
 const expenseCats = (d: AppData) => d.categories.map((c) => c.name);
 const m = (n: number, f: FormatPrefs, compact = false) => money(n, f, { compact });
 
+/** How many payments of a goal / bill are waiting for confirmation. */
+const dueCount = (d: Derived, kind: 'goal' | 'bill', name: string): number =>
+  d.schedule.dues.filter((x) => x.kind === kind && x.name === name).length;
+
 export const ENTITIES: Record<string, EntityConfig> = {
   recurring: {
     kind: 'recurring',
@@ -98,7 +102,11 @@ export const ENTITIES: Record<string, EntityConfig> = {
         rightSub:
           r.setAsideNow !== null ? `set aside ${m(r.setAsideNow, f, true)}` : `${m(r.monthlyEq, f, true)}/mo`,
         tone: r.status === 'Upcoming' ? undefined : 'warn',
-        pill: r.status === 'Upcoming' ? undefined : r.status,
+        pill: dueCount(d, 'bill', r.name)
+          ? `${dueCount(d, 'bill', r.name)} to confirm`
+          : r.status === 'Upcoming'
+            ? undefined
+            : r.status,
       })),
   },
   investments: {
@@ -218,8 +226,8 @@ export const ENTITIES: Record<string, EntityConfig> = {
         subtitle: `${pct(g.progress)} · needs ${m(g.requiredPerMonth, f, true)}/mo${g.targetDate ? ` · by ${fmtDate(g.targetDate)}` : ''}`,
         right: m(g.saved, f),
         rightSub: `of ${m(g.target, f, true)}`,
-        tone: g.status === 'Behind' || g.status === 'Overdue' ? 'bad' : 'good',
-        pill: g.status,
+        tone: dueCount(d, 'goal', g.name) || g.status === 'Behind' || g.status === 'Overdue' ? 'bad' : 'good',
+        pill: dueCount(d, 'goal', g.name) ? `${dueCount(d, 'goal', g.name)} due` : g.status,
       })),
   },
   accounts: {

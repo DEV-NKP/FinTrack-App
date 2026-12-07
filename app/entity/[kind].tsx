@@ -10,7 +10,12 @@ import { todayIso } from '@/lib/dates';
 import { viewInvestment } from '@/domain/investments';
 import { defaultLink, firstAutoDate, linkKey } from '@/domain/investmentLinks';
 import { CloseInvestment, InvestmentLinkFields } from '@/features/InvestmentLinkFields';
-import { Investment, InvestmentLink } from '@/types';
+import { byDateAmount, billKey, defaultGoalPlan, goalKey } from '@/domain/schedules';
+import { newSourceId } from '@/domain/sources';
+import { sourceOf } from '@/domain/investmentLinks';
+import { hash } from '@/domain/sources';
+import { AutoEntriesButton, BillPlanFields, GoalPlanFields } from '@/features/PlanFields';
+import { Investment, InvestmentLink, SchedulePlan } from '@/types';
 import { friendlyError } from '@/services/google/errors';
 import { AppData, useRepo, useTable } from '@/state/data';
 import { useDerived } from '@/state/derived';
@@ -66,6 +71,23 @@ function Form({
     () => (isInvestment ? data.links?.[oldLinkKey] : undefined) ?? defaultLink(),
   );
   const [closing, setClosing] = useState(false);
+
+  // Goals and recurring items can have a payment plan (due payments, or automatic ones).
+  const isGoal = cfg.kind === 'goals';
+  const isBill = cfg.kind === 'recurring';
+  const planKeyOf = (name: unknown) => (isGoal ? goalKey(String(name ?? '')) : billKey(String(name ?? '')));
+  const oldPlanKey = (isGoal || isBill) && row ? planKeyOf(initial.name) : '';
+  const [planOn, setPlanOn] = useState(!!(oldPlanKey && data.plans?.[oldPlanKey]));
+  const [plan, setPlan] = useState<SchedulePlan>(
+    () =>
+      data.plans?.[oldPlanKey] ?? {
+        ...defaultGoalPlan('', todayIso()),
+        account: data.accounts[0]?.name ?? '',
+      },
+  );
+  const sourceId = isInvestment
+    ? sourceOf(data.links?.[oldLinkKey], oldLinkKey)
+    : (data.plans?.[oldPlanKey]?.sourceId ?? '');
   const [icon, setIcon] = useState(cs.icon(oldName || 'x'));
   const [color, setColor] = useState(oldName ? cs.color(oldName) : COLOR_CHOICES[0]!);
   const set = (k: string, val: unknown) => setV((p) => ({ ...p, [k]: val }));
@@ -78,16 +100,72 @@ function Form({
     if (oldLinkKey && oldLinkKey !== newKey) await repo.saveInvestmentLink(oldLinkKey, null);
     await repo.saveInvestmentLink(
       newKey,
-      link.bank ? { ...link, autoFrom: link.autoFrom || firstAutoDate(String(v.start), todayIso()) } : null,
+      link.bank
+        ? {
+            ...link,
+            autoFrom: link.autoFrom || firstAutoDate(String(v.start), todayIso()),
+            // Older links have no source id: keep the one their automatic entries already use.
+            sourceId: link.sourceId || (oldLinkKey ? hash(oldLinkKey) : newSourceId()),
+          }
+        : null,
     );
     await qc.invalidateQueries({ queryKey: ['data', repo.spreadsheetId] });
+  };
+
+  /** The plan as it will be saved: new source id, never starts in the past, "by date" amount worked out. */
+  const finalPlan = (): SchedulePlan => {
+    const existing = data.plans?.[oldPlanKey];
+    const startFrom = existing
+      ? plan.startFrom || existing.startFrom
+      : plan.startFrom > todayIso()
+        ? plan.startFrom
+        : todayIso();
+    const amount = isGoal
+      ? plan.mode === 'byDate'
+        ? byDateAmount(Number(v.target ?? 0), Number(v.saved ?? 0), startFrom, String(v.targetDate ?? ''))
+        : plan.amount
+      : 0;
+    return {
+      ...plan,
+      sourceId: existing?.sourceId || newSourceId(),
+      startFrom,
+      amount,
+      account: plan.account || data.accounts[0]?.name || '',
+    };
+  };
+
+  /** Keeps the payment plan in step with the goal / recurring item (its name may have changed). */
+  const savePaymentPlan = async () => {
+    if (!repo) return;
+    const newKey = planKeyOf(v.name);
+    if (oldPlanKey && oldPlanKey !== newKey) await repo.savePlan(oldPlanKey, null);
+    await repo.savePlan(newKey, planOn ? finalPlan() : null);
+    await qc.invalidateQueries({ queryKey: ['data', repo.spreadsheetId] });
+  };
+
+  /** An account was renamed: bank links and goal plans that used the old name follow it. */
+  const followAccountRename = async (from: string, to: string) => {
+    if (!repo || from === to) return;
+    for (const [key, l] of Object.entries(data.links ?? {}))
+      if (l.bank === from) await repo.saveInvestmentLink(key, { ...l, bank: to });
+    for (const [key, p] of Object.entries(data.plans ?? {}))
+      if (p.account === from || p.toAccount === from)
+        await repo.savePlan(key, {
+          ...p,
+          account: p.account === from ? to : p.account,
+          toAccount: p.toAccount === from ? to : p.toAccount,
+        });
   };
 
   const finish = async (cascade: boolean) => {
     setBusy(true);
     const { row: _r, ...item } = v as Vals & { row?: number };
+    if (isGoal && planOn) item.monthlyPlan = finalPlan().amount;
     const ok = row ? await t.update(row, item as never) : await t.add(item as never);
     if (ok && isInvestment) await saveInvestmentLink();
+    if (ok && (isGoal || isBill)) await savePaymentPlan();
+    if (ok && cfg.kind === 'accounts' && row && oldName !== String(v.name))
+      await followAccountRename(oldName, String(v.name));
     if (ok && cfg.kind === 'categories') {
       const nm = String(v.name);
       const meta = { ...prefs.categoryMeta };
@@ -130,8 +208,15 @@ function Form({
       if (nm && list.some((x) => x.row !== row && x.name.trim().toLowerCase() === nm))
         e.name = 'That name already exists';
     }
+    let planProblem = '';
+    if (isGoal && planOn) {
+      if (plan.mode === 'monthly' && !(plan.amount > 0)) planProblem = 'Set the amount to save each month';
+      if (plan.mode === 'byDate' && !v.targetDate)
+        planProblem = 'Set a target date so the monthly amount can be worked out';
+    }
     setErr(e);
-    if (Object.keys(e).length) return;
+    if (planProblem) toast(planProblem, { tone: 'error' });
+    if (Object.keys(e).length || planProblem) return;
     if (rk && row && usage > 0 && String(v.name) !== oldName) {
       setAskRename(true);
       return;
@@ -142,6 +227,7 @@ function Form({
     setBusy(true);
     void t.remove(row!).then(async (ok) => {
       if (ok && isInvestment && repo) await repo.saveInvestmentLink(oldLinkKey, null);
+      if (ok && oldPlanKey && repo) await repo.savePlan(oldPlanKey, null);
       setBusy(false);
       if (ok) onClose();
     });
@@ -243,6 +329,32 @@ function Form({
           />
         );
       })}
+      {isGoal ? (
+        <GoalPlanFields
+          on={planOn}
+          onToggle={setPlanOn}
+          plan={plan}
+          onChange={setPlan}
+          goal={{
+            target: Number(v.target ?? 0),
+            saved: Number(v.saved ?? 0),
+            targetDate: String(v.targetDate ?? ''),
+          }}
+          accounts={data.accounts}
+        />
+      ) : null}
+      {isBill ? (
+        <BillPlanFields
+          on={planOn}
+          onToggle={setPlanOn}
+          plan={plan}
+          onChange={setPlan}
+          isIncome={v.type === 'Income'}
+        />
+      ) : null}
+      {row && sourceId && (isInvestment ? !!link.bank : planOn) ? (
+        <AutoEntriesButton sourceId={sourceId} name={oldName} transactions={data.transactions} />
+      ) : null}
       {isInvestment ? (
         <InvestmentLinkFields
           link={link}

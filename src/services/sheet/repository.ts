@@ -5,8 +5,8 @@ import { buildRenameWrites, RenameKind } from '@/domain/rename';
 import { NewTransaction, SheetConfig, Transaction } from '@/types';
 import { sheetsApi } from '../google/sheetsApi';
 import * as C from './codecs';
-import * as links from './linkStore';
-import type { InvestmentLink } from '@/types';
+import * as meta from './metaStore';
+import type { InvestmentLink, SchedulePlan } from '@/types';
 import { SlotTable } from './slotTable';
 
 export interface DoctorIssue {
@@ -72,6 +72,24 @@ export async function validateSheet(id: string): Promise<DoctorReport> {
   return { ok: !issues.some((i) => i.level === 'error'), issues, templateVersion: version || undefined };
 }
 
+/** Reads every stored entry whose key starts with `prefix`. `keepPrefix` keeps it in the returned keys. */
+function parseGroup<T>(
+  stored: Record<string, string>,
+  prefix: string,
+  keepPrefix = false,
+): Record<string, T> {
+  const out: Record<string, T> = {};
+  for (const [k, v] of Object.entries(stored)) {
+    if (!k.startsWith(prefix)) continue;
+    try {
+      out[keepPrefix ? k : k.slice(prefix.length)] = JSON.parse(v) as T;
+    } catch {
+      /* skip a damaged entry */
+    }
+  }
+  return out;
+}
+
 export class SheetRepository {
   readonly transactions: SlotTable<Transaction>;
   readonly categories;
@@ -113,13 +131,13 @@ export class SheetRepository {
       this.loans,
       this.recurring,
     ] as const;
-    const [res, investmentLinks] = await Promise.all([
+    const [res, stored] = await Promise.all([
       sheetsApi.batchGet(this.spreadsheetId, [
         ...tables.map((t) => t.range),
         CELLS.config,
         CELLS.emergencyFundSaved,
       ]),
-      links.loadLinks(this.spreadsheetId),
+      meta.loadMeta(this.spreadsheetId),
     ]);
     const cfgCol = (res[9] ?? []).map((r) => Number(r[0] ?? 0));
     const config: SheetConfig = {
@@ -143,13 +161,22 @@ export class SheetRepository {
       config,
       emergencyFundSaved: Number(res[10]?.[0]?.[0] ?? 0),
       /** Investment <-> bank links, keyed by `linkKey()`. */
-      links: investmentLinks,
+      links: parseGroup<InvestmentLink>(stored, 'invlink:'),
+      /** Payment plans of goals (`goal:<name>`) and bills (`bill:<name>`). */
+      plans: {
+        ...parseGroup<SchedulePlan>(stored, 'goal:', true),
+        ...parseGroup<SchedulePlan>(stored, 'bill:', true),
+      },
     };
   }
 
   /** Connect an investment to a bank account (or pass null to disconnect). */
   saveInvestmentLink(key: string, link: InvestmentLink | null): Promise<void> {
-    return links.saveLink(this.spreadsheetId, key, link);
+    return meta.saveMeta(this.spreadsheetId, 'invlink:' + key, link ? JSON.stringify(link) : null);
+  }
+  /** Save (or remove) the payment plan of a goal or bill. `fullKey` is `goal:<name>` or `bill:<name>`. */
+  savePlan(fullKey: string, plan: SchedulePlan | null): Promise<void> {
+    return meta.saveMeta(this.spreadsheetId, fullKey, plan ? JSON.stringify(plan) : null);
   }
 
   async writeConfig(c: SheetConfig): Promise<void> {
