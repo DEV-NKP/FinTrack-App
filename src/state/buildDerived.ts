@@ -3,7 +3,12 @@ import { budgetLines, viewGoal } from '@/domain/budget';
 import { anomalies, duplicates, healthScore, safeToSpend } from '@/domain/insights';
 import { planSchedules } from '@/domain/schedules';
 import { viewInvestment } from '@/domain/investments';
-import { PAYOUT_ID_PREFIX, upcomingPayouts } from '@/domain/investmentLinks';
+import {
+  PAYOUT_ID_PREFIX,
+  PayoutDue,
+  planInvestmentAutomation,
+  upcomingPayouts,
+} from '@/domain/investmentLinks';
 import { viewLoan } from '@/domain/loans';
 import { sinkingFundTotal, viewRecurring } from '@/domain/recurring';
 import { addMonths, daysBetween } from '@/lib/dates';
@@ -47,6 +52,18 @@ export function buildDerived(
     accounts: data.accounts.map((a) => a.name),
     fallbackAccount: o.defaultAccount || data.accounts[0]?.name || '',
   });
+  // Matured investments that wait for the user to type what the bank really paid.
+  const payoutDues: PayoutDue[] = [];
+  planInvestmentAutomation({
+    investments: data.investments,
+    links,
+    txs,
+    today,
+    accounts: data.accounts.map((a) => a.name),
+    interestCategory: '',
+    fmt: String,
+    payoutDues,
+  });
   const loans = data.loans.map((l) => viewLoan(l, today, cfg.dueAlertDays));
   const goals = data.goals.map((g) => viewGoal(g, today));
   const budget = budgetLines(data.categories, txs, ym, data.keywords, cfg.warnThreshold);
@@ -70,6 +87,7 @@ export function buildDerived(
     links,
     plans,
     schedule,
+    payoutDues,
     payouts,
     received,
     totalBalance,
@@ -96,7 +114,7 @@ export function buildDerived(
       billsDue:
         recurring.filter((r) => r.status !== 'Upcoming').length +
         loans.filter((l) => l.status === 'EMI due soon').length,
-      duePayments: schedule.dues.length,
+      duePayments: schedule.dues.length + payoutDues.length,
       txIssues: txs.filter((t) => t.check && t.check !== 'OK').length,
     },
   };

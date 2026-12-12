@@ -174,6 +174,10 @@ export class SheetRepository {
   saveInvestmentLink(key: string, link: InvestmentLink | null): Promise<void> {
     return meta.saveMeta(this.spreadsheetId, 'invlink:' + key, link ? JSON.stringify(link) : null);
   }
+  /** Save one stored entry as it is (used for app settings). `key` includes its prefix, e.g. `settings:main`. */
+  saveMetaEntry(key: string, json: string | null): Promise<void> {
+    return meta.saveMeta(this.spreadsheetId, key, json);
+  }
   /** Save (or remove) the payment plan of a goal or bill. `fullKey` is `goal:<name>` or `bill:<name>`. */
   savePlan(fullKey: string, plan: SchedulePlan | null): Promise<void> {
     return meta.saveMeta(this.spreadsheetId, fullKey, plan ? JSON.stringify(plan) : null);

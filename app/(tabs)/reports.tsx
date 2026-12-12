@@ -3,40 +3,30 @@ import { useRouter } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
-import {
-  balanceSeries,
-  categoryTrend,
-  dayTotals,
-  monthlyTrend,
-  monthsIn,
-  paymentMix,
-  Period,
-  PeriodKind,
-  periodFor,
-  periodTotals,
-  toCsv,
-  topNotes,
-  weekdayTotals,
-  inPeriod,
-} from '@/domain/reports';
-import { resolveCategory } from '@/domain/aggregate';
-import { addMonths } from '@/lib/dates';
-import { fmtDate, monthShort, pct } from '@/lib/format';
+import { buildReport, Grain } from '@/domain/reportBuilder';
+import { categoryTrend, dayTotals, inPeriod, Period, PeriodKind, periodFor, toCsv } from '@/domain/reports';
+import { useCatStyle } from '@/features/catstyle';
+import { addMonths, daysBetween, parseIso, toIso } from '@/lib/dates';
+import { fmtDate, money, pct } from '@/lib/format';
+import { printReport, sharePdf } from '@/services/reportExport';
+import { reportHtml } from '@/services/reportHtml';
+import { useSession } from '@/state/session';
 import { useDerived } from '@/state/derived';
-import { usePrefs } from '@/state/prefs';
+import { useFormatPrefs, usePrefs } from '@/state/prefs';
 import { space } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 import { AreaChart, BarChart, Donut, Heatmap, Sparkline } from '@/ui/charts';
-import { useCatStyle } from '@/features/catstyle';
+import { DateField } from '@/ui/fields';
 import { IconBadge } from '@/ui/Icon';
 import {
   Amount,
+  Banner,
   Button,
-  IconButton,
   Card,
   Chip,
   Divider,
   EmptyState,
+  IconButton,
   ProgressBar,
   Row,
   Screen,
@@ -44,16 +34,33 @@ import {
   Skeleton,
   T,
 } from '@/ui/primitives';
+import { Sheet } from '@/ui/sheet';
 import { useToast } from '@/ui/toast';
 
 const KINDS: { k: PeriodKind; label: string }[] = [
+  { k: 'day', label: 'Day' },
+  { k: 'week', label: 'Week' },
   { k: 'month', label: 'Month' },
   { k: 'quarter', label: 'Quarter' },
   { k: 'year', label: 'Year' },
   { k: 'fiscal', label: 'Fiscal yr' },
+  { k: 'last30', label: '30 days' },
   { k: 'last90', label: '90 days' },
+  { k: 'all', label: 'All time' },
+  { k: 'custom', label: 'Custom' },
 ];
-const STEP: Record<PeriodKind, number> = { month: 1, quarter: 3, year: 12, fiscal: 12, last90: 3, custom: 1 };
+/** Kinds you can step back and forward through with the arrows. */
+const STEPPABLE: PeriodKind[] = ['day', 'week', 'month', 'quarter', 'year', 'fiscal'];
+const GRAIN_NAME: Record<Grain, string> = { day: 'day', week: 'week', month: 'month', year: 'year' };
+
+const addDays = (iso: string, n: number) => toIso(new Date(parseIso(iso).getTime() + n * 86_400_000));
+/** Moves the reference date by one period of the chosen kind. */
+const shift = (kind: PeriodKind, ref: string, n: number): string =>
+  kind === 'day'
+    ? addDays(ref, n)
+    : kind === 'week'
+      ? addDays(ref, 7 * n)
+      : addMonths(ref, n * (kind === 'month' ? 1 : kind === 'quarter' ? 3 : 12));
 
 export default function Reports() {
   const { c } = useTheme();
@@ -61,164 +68,235 @@ export default function Reports() {
   const toast = useToast();
   const { d, isLoading } = useDerived();
   const prefs = usePrefs();
+  const fmt = useFormatPrefs();
   const cs = useCatStyle();
+  const profiles = useSession((s) => s.profiles);
+  const activeId = useSession((s) => s.activeProfileId);
   const [kind, setKind] = useState<PeriodKind>('month');
-  const [ref, setRef] = useState(
-    `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-15`,
+  const today = d?.today ?? toIso(new Date());
+  const [ref, setRef] = useState(today);
+  const [custom, setCustom] = useState<{ from: string; to: string }>({
+    from: addDays(today, -29),
+    to: today,
+  });
+  const [exportOpen, setExportOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const firstDate = useMemo(
+    () => (d?.txs.length ? d.txs.reduce((m, t) => (t.date < m ? t.date : m), d.txs[0]!.date) : today),
+    [d, today],
   );
-  const today = d?.today ?? ref;
-  const period: Period = useMemo(
-    () => periodFor(kind, kind === 'last90' ? today : ref, prefs.fiscalStartMonth),
-    [kind, ref, today, prefs.fiscalStartMonth],
-  );
-  const r = useMemo(() => {
+  const period: Period = useMemo(() => {
+    if (kind === 'all') return { from: firstDate, to: today, label: 'All time' };
+    if (kind === 'custom') {
+      const from = custom.from <= custom.to ? custom.from : custom.to;
+      const to = custom.from <= custom.to ? custom.to : custom.from;
+      return { from, to, label: `${fmtDate(from)} - ${fmtDate(to)}` };
+    }
+    return periodFor(kind, kind === 'last30' || kind === 'last90' ? today : ref, prefs.fiscalStartMonth);
+  }, [kind, ref, today, custom, firstDate, prefs.fiscalStartMonth]);
+
+  const report = useMemo(() => {
     if (!d) return null;
-    const txs = d.txs,
-      rules = d.data.keywords,
-      tot = periodTotals(txs, period);
-    const trend = monthlyTrend(txs, period),
-      months = monthsIn(period);
-    const cats = new Map<string, number>();
-    for (const t of inPeriod(txs, period))
-      if (t.type === 'Expense') {
-        const k = resolveCategory(t, rules);
-        cats.set(k, (cats.get(k) ?? 0) + t.amount);
-      }
-    const catList = [...cats.entries()]
-      .map(([category, spent]) => ({ category, spent }))
-      .sort((a, b) => b.spent - a.spent);
-    const heatYm = (period.to < d.today ? period.to : d.today).slice(0, 7);
-    return {
-      tot,
-      trend,
-      months,
-      catList,
-      ctrend: categoryTrend(txs, period, rules, 5),
-      pay: paymentMix(txs, period),
-      notes: topNotes(txs, period),
-      wk: weekdayTotals(txs, period),
-      heat: { ym: heatYm, totals: dayTotals(txs, { from: `${heatYm}-01`, to: `${heatYm}-31`, label: '' }) },
-      bal: balanceSeries(d.data.accounts, txs, months),
-      count: inPeriod(txs, period).length,
-    };
-  }, [d, period]);
-  if (isLoading || !d || !r)
+    const money0 = (n: number) => money(n, { ...fmt, hideAmounts: false, decimals: 0 });
+    return buildReport({
+      txs: d.txs,
+      rules: d.data.keywords,
+      accounts: d.data.accounts,
+      period,
+      all: kind === 'all',
+      fmt: money0,
+    });
+  }, [d, period, kind, fmt]);
+
+  if (isLoading || !d || !report)
     return (
       <Screen title="Reports">
         <Skeleton h={200} />
         <Skeleton />
       </Screen>
     );
-  const labels = r.months.map((m) => monthShort(Number(m.slice(5, 7)) - 1));
-  const exportCsv = async () => {
+
+  const r = report;
+  const t = r.totals;
+  const pt = r.prevTotals;
+  const owner = profiles.find((p) => p.id === activeId)?.name;
+  const labels = r.buckets.map((b) => b.label);
+  const slices = r.expenseCats
+    .slice(0, 6)
+    .map((x) => ({ label: x.category, value: x.amount, color: cs.color(x.category) }));
+  const rest = t.expense - slices.reduce((s, x) => s + x.value, 0);
+  if (rest > 1) slices.push({ label: 'Others', value: rest, color: c.textMuted });
+  const wkMax = Math.max(1, ...r.weekday);
+  const monthly = r.grain === 'month' || r.grain === 'year';
+  const trend = monthly ? categoryTrend(d.txs, period, d.data.keywords, 5) : null;
+  const heatYm = (period.to < d.today ? period.to : d.today).slice(0, 7);
+
+  /** "12% more" style change against the previous period (expenses going up are bad, income going up is good). */
+  const Delta = ({ cur, prev, goodWhenUp }: { cur: number; prev?: number; goodWhenUp: boolean }) => {
+    if (!prev) return null;
+    const ch = (cur - prev) / prev;
+    if (Math.abs(ch) < 0.005)
+      return (
+        <T v="caption" muted>
+          same as before
+        </T>
+      );
+    const good = ch > 0 === goodWhenUp;
+    return (
+      <T v="caption" color={good ? c.income : c.expense}>
+        {ch > 0 ? '▲' : '▼'} {Math.abs(Math.round(ch * 100))}% vs previous
+      </T>
+    );
+  };
+
+  const html = () => reportHtml({ report: r, fmt, owner, colorOf: cs.color });
+  const fileName = `FinTrack-report-${period.from}_to_${period.to}`;
+  const run = async (job: () => Promise<void>) => {
+    setBusy(true);
     try {
-      const file = new File(Paths.cache, `fintrack-${period.label.replace(/\W+/g, '_')}.csv`);
+      await job();
+      setExportOpen(false);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Export failed', { tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const exportCsv = () =>
+    run(async () => {
+      const file = new File(Paths.cache, `${fileName}.csv`);
       file.create({ overwrite: true });
       file.write(toCsv(inPeriod(d.txs, period), d.data.keywords));
       if (await Sharing.isAvailableAsync())
         await Sharing.shareAsync(file.uri, { mimeType: 'text/csv', dialogTitle: 'Export transactions' });
       else toast(`Saved to ${file.uri}`);
-    } catch (e) {
-      toast(e instanceof Error ? e.message : 'Export failed', { tone: 'error' });
-    }
-  };
-  const move = (n: number) => setRef(addMonths(ref, n * STEP[kind]));
-  const total = r.catList.reduce((s, x) => s + x.spent, 0);
-  const slices = r.catList
-    .slice(0, 6)
-    .map((x) => ({ label: x.category, value: x.spent, color: cs.color(x.category) }));
-  const rest = total - slices.reduce((s, x) => s + x.value, 0);
-  if (rest > 0) slices.push({ label: 'Others', value: rest, color: c.textMuted });
-  const wkMax = Math.max(1, ...r.wk);
+    });
+
+  const stepBack = () => setRef(shift(kind, ref, -1));
+  const stepForward = () => setRef(shift(kind, ref, 1));
 
   return (
     <Screen
       title="Reports"
       subtitle={period.label}
-      action={<Button title="Export" icon="export-variant" variant="soft" onPress={() => void exportCsv()} />}
+      action={
+        <Button title="Export" icon="file-pdf-box" variant="soft" onPress={() => setExportOpen(true)} />
+      }
     >
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {KINDS.map((k) => (
           <Chip key={k.k} label={k.label} selected={kind === k.k} onPress={() => setKind(k.k)} />
         ))}
       </View>
-      {kind !== 'last90' ? (
+
+      {STEPPABLE.includes(kind) ? (
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <IconButton icon="chevron-left" label="Previous period" onPress={() => move(-1)} />
+          <IconButton icon="chevron-left" label="Previous period" onPress={stepBack} />
           <View style={{ alignItems: 'center' }}>
             <T v="headline">{period.label}</T>
             <T v="caption" muted>
               {fmtDate(period.from)} to {fmtDate(period.to)}
             </T>
           </View>
-          <IconButton icon="chevron-right" label="Next period" onPress={() => move(1)} />
+          <IconButton icon="chevron-right" label="Next period" onPress={stepForward} />
         </View>
+      ) : null}
+      {kind === 'custom' ? (
+        <View style={{ gap: 8 }}>
+          <DateField label="From" value={custom.from} onChange={(v) => setCustom({ ...custom, from: v })} />
+          <DateField label="To" value={custom.to} onChange={(v) => setCustom({ ...custom, to: v })} />
+        </View>
+      ) : null}
+      {kind === 'all' || kind === 'last30' || kind === 'last90' ? (
+        <T v="caption" muted style={{ textAlign: 'center' }}>
+          {fmtDate(period.from)} to {fmtDate(period.to)} · {daysBetween(period.from, period.to) + 1} days
+        </T>
       ) : null}
 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.md }}>
-        {[
-          ['Income', r.tot.income, 'income'],
-          ['Expenses', r.tot.expense, 'expense'],
-          ['Net', r.tot.net, undefined],
-          ['Invested', r.tot.invested, undefined],
-        ].map(([l, v, tone]) => (
-          <Card key={l as string} style={{ flex: 1, minWidth: '47%' }}>
-            <T v="caption" muted>
-              {l as string}
-            </T>
-            <Amount
-              value={v as number}
-              v="title"
-              tone={tone as 'income' | 'expense' | undefined}
-              opts={{ compact: true }}
-            />
-          </Card>
-        ))}
         <Card style={{ flex: 1, minWidth: '47%' }}>
           <T v="caption" muted>
-            Savings rate
+            Income
           </T>
-          <T v="title">{r.tot.income ? pct(r.tot.savingsRate, 1) : '-'}</T>
+          <Amount value={t.income} v="title" tone="income" opts={{ compact: true }} />
+          <Delta cur={t.income} prev={pt?.income} goodWhenUp />
         </Card>
         <Card style={{ flex: 1, minWidth: '47%' }}>
           <T v="caption" muted>
-            Transactions
+            Expenses
           </T>
-          <T v="title">{r.count}</T>
+          <Amount value={t.expense} v="title" tone="expense" opts={{ compact: true }} />
+          <Delta cur={t.expense} prev={pt?.expense} goodWhenUp={false} />
+        </Card>
+        <Card style={{ flex: 1, minWidth: '47%' }}>
+          <T v="caption" muted>
+            Net saved
+          </T>
+          <Amount value={t.net} v="title" opts={{ compact: true }} />
+          <T v="caption" muted>
+            {t.income ? `${pct(t.savingsRate, 1)} of income` : ' '}
+          </T>
+        </Card>
+        <Card style={{ flex: 1, minWidth: '47%' }}>
+          <T v="caption" muted>
+            Invested
+          </T>
+          <Amount value={t.invested} v="title" opts={{ compact: true }} />
+          <Delta cur={t.invested} prev={pt?.invested} goodWhenUp />
+        </Card>
+        <Card style={{ flex: 1, minWidth: '47%' }}>
+          <T v="caption" muted>
+            Cash & bank at the end
+          </T>
+          <Amount value={r.closingBalance} v="title" opts={{ compact: true }} />
+          <T v="caption" muted>
+            {r.closingBalance >= r.openingBalance ? '▲' : '▼'} from{' '}
+            {money(r.openingBalance, { ...fmt, hideAmounts: false }, { compact: true })}
+          </T>
+        </Card>
+        <Card style={{ flex: 1, minWidth: '47%' }}>
+          <T v="caption" muted>
+            Average per day
+          </T>
+          <Amount value={r.stats.avgDailySpend} v="title" opts={{ compact: true }} />
+          <T v="caption" muted>
+            {r.stats.txCount} transactions
+          </T>
         </Card>
       </View>
-      {r.count === 0 ? (
-        <EmptyState title="No data in this period" />
+
+      {r.stats.txCount === 0 ? (
+        <EmptyState title="No data in this period" body="Pick another period, or add transactions." />
       ) : (
         <>
-          <SectionTitle>Income vs expenses</SectionTitle>
+          {r.insights.length ? (
+            <>
+              <SectionTitle icon="lightbulb-on-outline">Highlights</SectionTitle>
+              <Card style={{ gap: 8 }}>
+                {r.insights.map((line) => (
+                  <T key={line}>• {line}</T>
+                ))}
+              </Card>
+            </>
+          ) : null}
+
+          <SectionTitle>{`Income vs expenses by ${GRAIN_NAME[r.grain]}`}</SectionTitle>
           <Card>
             <BarChart
               labels={labels}
               series={[
-                { name: 'Income', color: c.income, values: r.trend.map((t) => t.income) },
-                { name: 'Expenses', color: c.expense, values: r.trend.map((t) => t.expense) },
+                { name: 'Income', color: c.income, values: r.buckets.map((b) => b.income) },
+                { name: 'Expenses', color: c.expense, values: r.buckets.map((b) => b.expense) },
               ]}
             />
           </Card>
-          <SectionTitle>Net savings by month</SectionTitle>
+
+          <SectionTitle>Cash & bank balance</SectionTitle>
           <Card>
-            <BarChart
-              labels={labels}
-              series={[{ name: 'Net', color: c.primary, values: r.trend.map((t) => Math.max(0, t.net)) }]}
-              height={140}
-            />
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 }}>
-              {r.trend.slice(-6).map((t) => (
-                <T key={t.ym} v="caption" muted>
-                  {t.income ? pct(t.savingsRate) : '-'}
-                </T>
-              ))}
-            </View>
-            <T v="caption" muted>
-              Savings rate, last months
-            </T>
+            <AreaChart values={r.balance} labels={labels} color={c.primary} zeroLine />
           </Card>
+
           <SectionTitle>Where the money went</SectionTitle>
           <Card style={{ alignItems: 'center', gap: space.lg }}>
             <Donut
@@ -228,19 +306,19 @@ export default function Reports() {
                   <T v="caption" muted>
                     Spent
                   </T>
-                  <Amount value={total} v="headline" opts={{ compact: true }} />
+                  <Amount value={t.expense} v="headline" opts={{ compact: true }} />
                 </>
               }
             />
             <View style={{ alignSelf: 'stretch' }}>
-              {r.catList.map((x, i) => (
+              {r.expenseCats.map((x, i) => (
                 <View key={x.category}>
                   {i ? <Divider /> : null}
                   <Row
                     title={x.category}
-                    subtitle={pct(total ? x.spent / total : 0)}
+                    subtitle={`${pct(x.share)}${x.change !== null ? ` · ${x.change > 0 ? '▲' : '▼'} ${Math.abs(Math.round(x.change * 100))}% vs previous` : ''}`}
                     left={<IconBadge name={cs.icon(x.category)} color={cs.color(x.category)} size={36} />}
-                    right={<Amount value={x.spent} />}
+                    right={<Amount value={x.amount} />}
                     onPress={() =>
                       router.push(
                         `/(tabs)/transactions?cat=${encodeURIComponent(x.category)}&from=${period.from}&to=${period.to}` as never,
@@ -251,26 +329,89 @@ export default function Reports() {
               ))}
             </View>
           </Card>
-          <SectionTitle>Top categories over time</SectionTitle>
+
+          {r.incomeCats.length ? (
+            <>
+              <SectionTitle>Where the income came from</SectionTitle>
+              <Card>
+                {r.incomeCats.map((x, i) => (
+                  <View key={x.category}>
+                    {i ? <Divider /> : null}
+                    <Row
+                      title={x.category}
+                      subtitle={pct(x.share)}
+                      right={<Amount value={x.amount} tone="income" />}
+                    />
+                  </View>
+                ))}
+              </Card>
+            </>
+          ) : null}
+
+          <SectionTitle>Accounts</SectionTitle>
           <Card>
-            {r.ctrend.rows.map((row, i) => (
-              <View key={row.category}>
+            {r.accounts.map((a, i) => (
+              <View key={a.name}>
                 {i ? <Divider /> : null}
                 <Row
-                  title={row.category}
-                  subtitle={`avg ${Math.round(row.total / Math.max(1, r.months.length))}/mo`}
-                  right={
-                    <Sparkline values={row.values} color={cs.color(row.category)} width={90} height={30} />
-                  }
-                  rightSub={`${Math.round(row.total)}`}
+                  title={a.name}
+                  subtitle={`${a.change >= 0 ? '+' : ''}${money(a.change, { ...fmt, hideAmounts: false }, { compact: true })} in this period`}
+                  right={<Amount value={a.closing} />}
                 />
               </View>
             ))}
           </Card>
-          <SectionTitle>{`Daily spending · ${r.heat.ym}`}</SectionTitle>
+
+          <SectionTitle>Biggest expenses</SectionTitle>
           <Card>
-            <Heatmap ym={r.heat.ym} totals={r.heat.totals} color={c.expense} />
+            {r.biggest.map((x, i) => (
+              <View key={x.id}>
+                {i ? <Divider /> : null}
+                <Row
+                  title={x.note || x.category || 'Expense'}
+                  subtitle={`${fmtDate(x.date)}${x.category ? ` · ${x.category}` : ''}`}
+                  right={<Amount value={x.amount} />}
+                  onPress={() => router.push({ pathname: '/add', params: { id: x.id } } as never)}
+                />
+              </View>
+            ))}
           </Card>
+
+          {trend ? (
+            <>
+              <SectionTitle>Top categories over time</SectionTitle>
+              <Card>
+                {trend.rows.map((row, i) => (
+                  <View key={row.category}>
+                    {i ? <Divider /> : null}
+                    <Row
+                      title={row.category}
+                      subtitle={`avg ${Math.round(row.total / Math.max(1, trend.months.length))}/mo`}
+                      right={
+                        <Sparkline
+                          values={row.values}
+                          color={cs.color(row.category)}
+                          width={90}
+                          height={30}
+                        />
+                      }
+                      rightSub={`${Math.round(row.total)}`}
+                    />
+                  </View>
+                ))}
+              </Card>
+            </>
+          ) : null}
+
+          <SectionTitle>{`Daily spending · ${heatYm}`}</SectionTitle>
+          <Card>
+            <Heatmap
+              ym={heatYm}
+              totals={dayTotals(d.txs, { from: `${heatYm}-01`, to: `${heatYm}-31`, label: '' })}
+              color={c.expense}
+            />
+          </Card>
+
           <SectionTitle>Weekday pattern</SectionTitle>
           <Card style={{ gap: 8 }}>
             {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((n, i) => (
@@ -279,40 +420,55 @@ export default function Reports() {
                   {n}
                 </T>
                 <View style={{ flex: 1 }}>
-                  <ProgressBar value={(r.wk[i] ?? 0) / wkMax} color={c.primary} />
+                  <ProgressBar value={(r.weekday[i] ?? 0) / wkMax} color={c.primary} />
                 </View>
-                <Amount value={r.wk[i] ?? 0} v="caption" opts={{ compact: true }} />
+                <Amount value={r.weekday[i] ?? 0} v="caption" opts={{ compact: true }} />
               </View>
             ))}
           </Card>
+
           <SectionTitle>Payment methods</SectionTitle>
           <Card>
-            {r.pay.map((p, i) => (
+            {r.payments.map((p, i) => (
               <View key={p.label}>
                 {i ? <Divider /> : null}
                 <Row
                   title={p.label}
-                  subtitle={pct(total ? p.value / total : 0)}
+                  subtitle={pct(t.expense ? p.value / t.expense : 0)}
                   right={<Amount value={p.value} />}
                 />
               </View>
             ))}
           </Card>
-          <SectionTitle>Biggest repeat spends</SectionTitle>
-          <Card>
-            {r.notes.map((n, i) => (
-              <View key={n.note}>
-                {i ? <Divider /> : null}
-                <Row title={n.note} subtitle={`${n.count}×`} right={<Amount value={n.total} />} />
-              </View>
-            ))}
-          </Card>
-          <SectionTitle>Cash & bank balance (month-end)</SectionTitle>
-          <Card>
-            <AreaChart values={r.bal} labels={labels} color={c.primary} zeroLine />
-          </Card>
         </>
       )}
+
+      <Sheet visible={exportOpen} onClose={() => setExportOpen(false)} title="Export this report">
+        <T muted>{period.label}</T>
+        <Button
+          title="Share as PDF (with charts)"
+          icon="file-pdf-box"
+          loading={busy}
+          onPress={() => void run(() => sharePdf(html(), fileName))}
+        />
+        <Button
+          title="Print"
+          icon="printer-outline"
+          variant="soft"
+          onPress={() => void run(() => printReport(html()))}
+        />
+        <Button
+          title="Transactions as CSV (Excel)"
+          icon="file-delimited-outline"
+          variant="soft"
+          onPress={() => void exportCsv()}
+        />
+        <Banner
+          tone="info"
+          title="What is in the PDF"
+          body="Summary, comparison with the previous period, highlights, charts, categories, accounts, biggest expenses and spending habits."
+        />
+      </Sheet>
     </Screen>
   );
 }

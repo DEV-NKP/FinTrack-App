@@ -50,6 +50,21 @@ export async function syncDueNotifications(d: Derived, fmt: FormatPrefs, sheetId
     newlyDue.forEach((x) => fresh.add(x.id));
   }
 
+  // 1b) Matured investments waiting for the amount the bank paid.
+  for (const due of d.payoutDues) {
+    const key = `payout:${due.sourceId}:${due.maturity}`;
+    if (notified.has(key)) continue;
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title: `${due.label} matured`,
+        body: `Open FinTrack and type how much ${due.bank} paid you.`,
+        data: { route: '/dues' },
+      },
+      trigger: null,
+    });
+    fresh.add(key);
+  }
+
   // 2) Goals that were reached.
   for (const { goal, planKey } of d.schedule.completed) {
     const key = `done:${planKey}`;

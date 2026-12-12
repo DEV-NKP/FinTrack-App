@@ -63,6 +63,12 @@ export function InvestmentLinkFields({
             value={link.returnPrincipal}
             onChange={(v) => onChange({ ...link, returnPrincipal: v })}
           />
+          <SwitchRow
+            label="Ask me how much the bank paid at maturity"
+            hint="Tax and fees change the amount. It shows as due until you type what you got. Off: an estimate is added automatically."
+            value={link.confirmPayout ?? false}
+            onChange={(v) => onChange({ ...link, confirmPayout: v })}
+          />
           {!isDps ? (
             <SelectField
               label="At maturity"

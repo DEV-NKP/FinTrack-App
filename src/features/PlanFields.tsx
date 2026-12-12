@@ -150,7 +150,19 @@ export function BillPlanFields({
         value={on}
         onChange={onToggle}
       />
-      {on ? <ConfirmFields plan={plan} onChange={onChange} noun={isIncome ? 'income' : 'payment'} /> : null}
+      {on ? (
+        <>
+          <ConfirmFields plan={plan} onChange={onChange} noun={isIncome ? 'income' : 'payment'} />
+          {plan.confirm ? (
+            <SwitchRow
+              label="The amount is different each time"
+              hint={`When you confirm, you type the real amount and the day ${isIncome ? 'you got it' : 'you paid'} (salary, interest, utility bills)`}
+              value={plan.askAmount ?? isIncome}
+              onChange={(v) => onChange({ ...plan, askAmount: v })}
+            />
+          ) : null}
+        </>
+      ) : null}
     </Card>
   );
 }

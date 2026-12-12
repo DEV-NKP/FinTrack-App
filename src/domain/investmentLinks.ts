@@ -1,5 +1,5 @@
 import { addMonths } from '@/lib/dates';
-import { Investment, InvestmentLink, NewTransaction, Transaction } from '@/types';
+import { Investment, InvestmentLink, NewTransaction, RenewMode, Transaction } from '@/types';
 import { InvestmentView, viewInvestment } from './investments';
 import { autoId, hash } from './sources';
 
@@ -26,6 +26,7 @@ export const defaultLink = (): InvestmentLink => ({
   renew: 'None',
   recordPayments: true,
   returnPrincipal: true,
+  confirmPayout: true,
   autoFrom: '',
 });
 
@@ -73,8 +74,112 @@ export interface PlanInput {
   accounts: string[];
   /** Income category used for interest (empty if the Sheet has none). */
   interestCategory: string;
+  /** Expense category for a payout that came in lower than the money put in (empty if none). */
+  feeCategory?: string;
   /** Formats money for notification text. */
   fmt: (n: number) => string;
+  /** Output: matured investments that wait for the user to type the amount the bank paid. */
+  payoutDues?: PayoutDue[];
+}
+
+/** A matured investment that waits for "Received" (the user confirms the real amount). */
+export interface PayoutDue {
+  row: number;
+  /** Key of the investment as it is now, and its stored link (with source id). */
+  key: string;
+  link: InvestmentLink;
+  sourceId: string;
+  investment: Omit<Investment, 'row'>;
+  label: string;
+  bank: string;
+  maturity: string;
+  /** Principal that goes back to the bank (0 when it renews, or principal return is off). */
+  principalBack: number;
+  /** Interest after tax, as estimated. */
+  interestNet: number;
+  renews: boolean;
+  renew: RenewMode;
+  /** What the bank is expected to pay in total. */
+  expectedCash: number;
+}
+
+export interface SettleInput {
+  investment: Omit<Investment, 'row'>;
+  link: InvestmentLink;
+  sourceId: string;
+  bank: string;
+  label: string;
+  maturity: string;
+  /** Date written on the transactions. */
+  date: string;
+  principalBack: number;
+  /** Interest actually received (negative = the bank paid less than the principal). */
+  interest: number;
+  renews: boolean;
+  interestCategory: string;
+  feeCategory: string;
+  auto: boolean;
+}
+export interface Settlement {
+  txs: NewTransaction[];
+  /** The investment after renewing, or null when it closes. */
+  next: { investment: Omit<Investment, 'row'>; link: InvestmentLink } | null;
+}
+
+/** The bank entries and the follow-up (renew or close) for one maturity. Used for estimates and for amounts the user typed. */
+export function settlement(i: SettleInput): Settlement {
+  const id = (part: string) => autoId('mat', i.sourceId, i.maturity, part);
+  const tag = i.auto ? ' (auto)' : '';
+  const entry = (
+    part: string,
+    type: NewTransaction['type'],
+    category: string,
+    amount: number,
+    note: string,
+  ): NewTransaction => ({
+    id: id(part),
+    date: i.date,
+    type,
+    account: i.bank,
+    toAccount: '',
+    category,
+    amount,
+    payment: '',
+    note,
+  });
+  const txs: NewTransaction[] = [];
+  if (i.principalBack > 0)
+    txs.push(
+      entry('principal', 'Investment', '', -i.principalBack, `${i.label} matured: principal back${tag}`),
+    );
+  if (i.interest > 0)
+    txs.push(
+      entry(
+        'interest',
+        'Income',
+        i.interestCategory,
+        cents(i.interest),
+        i.auto
+          ? `${i.label} interest after tax (auto estimate - edit if your bank paid a different amount)`
+          : `${i.label} interest received`,
+      ),
+    );
+  if (i.interest < 0)
+    txs.push(
+      entry(
+        'interest',
+        'Expense',
+        i.feeCategory,
+        cents(-i.interest),
+        `${i.label} paid less than the money put in`,
+      ),
+    );
+  const reinvest = i.renews && i.link.renew === 'Principal + interest' ? Math.max(0, i.interest) : 0;
+  if (reinvest > 0)
+    txs.push(entry('reinvest', 'Investment', '', cents(reinvest), `${i.label} renewed with interest${tag}`));
+  if (!i.renews) return { txs, next: null };
+  const investment = { ...i.investment, start: i.maturity, amount: cents(i.investment.amount + reinvest) };
+  return { txs, next: { investment, link: { ...i.link, openingDone: investment.start } } };
 }
 
 const MAX_RENEWALS = 12;
@@ -178,59 +283,63 @@ export function planInvestmentAutomation(input: PlanInput): Step[] {
       }
 
       const pay = expectedPayout(view, curLink);
-      const id = (part: string) => autoId('mat', sid, view.maturity, part);
+      const settleInput: SettleInput = {
+        investment: cur,
+        link: curLink,
+        sourceId: sid,
+        bank,
+        label,
+        maturity: view.maturity,
+        date: view.maturity,
+        principalBack: pay.principalBack,
+        interest: pay.interestNet,
+        renews: pay.renews,
+        interestCategory: input.interestCategory,
+        feeCategory: input.feeCategory ?? '',
+        auto: true,
+      };
+      const done = autoId('mat', sid, view.maturity, 'interest');
+      const alreadyPaid = seen.has(done) || seen.has(autoId('mat', sid, view.maturity, 'principal'));
+
+      // Ask first: the bank often pays a different amount than the estimate (tax, fees), so wait for "Received".
+      if (curLink.confirmPayout && !alreadyPaid) {
+        input.payoutDues?.push({
+          row: inv.row,
+          key: curKey,
+          link: curLink,
+          sourceId: sid,
+          investment: cur,
+          label,
+          bank,
+          maturity: view.maturity,
+          principalBack: pay.principalBack,
+          interestNet: pay.interestNet,
+          renews: pay.renews,
+          renew: curLink.renew,
+          expectedCash: pay.principalBack + pay.interestNet,
+        });
+        break;
+      }
+
       const message = pay.renews
         ? `${label} matured. About ${fmt(pay.interestNet)} interest went to ${bank} and it was renewed.`
         : `${label} matured. About ${fmt(pay.toBank)} was added to ${bank} (an estimate - check your bank, tax may differ).`;
-      if (pay.principalBack > 0)
-        addTx(
-          entry(
-            id('principal'),
-            view.maturity,
-            'Investment',
-            '',
-            -pay.principalBack,
-            `${label} matured: principal back (auto)`,
-          ),
-          message,
-        );
-      if (pay.interestNet > 0)
-        addTx(
-          entry(
-            id('interest'),
-            view.maturity,
-            'Income',
-            input.interestCategory,
-            pay.interestNet,
-            `${label} interest after tax (auto estimate - edit if your bank paid a different amount)`,
-          ),
-          message,
-        );
-      if (pay.reinvested > 0)
-        addTx(
-          entry(
-            id('reinvest'),
-            view.maturity,
-            'Investment',
-            '',
-            pay.reinvested,
-            `${label} renewed with interest (auto)`,
-          ),
-        );
-
-      if (!pay.renews) {
+      for (const tx of settlement(settleInput).txs) addTx(tx, message);
+      const { next } = settlement(settleInput);
+      if (!next) {
         steps.push({ kind: 'close', row: inv.row, key: curKey });
         break;
       }
-      const next: Omit<Investment, 'row'> = {
-        ...cur,
-        start: view.maturity,
-        amount: cents(cur.amount + pay.reinvested),
-      };
-      curLink = { ...curLink, openingDone: next.start };
-      steps.push({ kind: 'renew', oldKey: curKey, investment: next, row: inv.row, link: curLink });
-      cur = next;
-      curKey = linkKey(next);
+      steps.push({
+        kind: 'renew',
+        oldKey: curKey,
+        investment: next.investment,
+        row: inv.row,
+        link: next.link,
+      });
+      cur = next.investment;
+      curLink = next.link;
+      curKey = linkKey(cur);
     }
     if (movedForward) {
       curLink = { ...curLink, openingDone: cur.start };

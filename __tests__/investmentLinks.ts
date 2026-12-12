@@ -244,4 +244,74 @@ assert.equal(
 );
 assert.equal(firstAutoDate('2026-01-01', '2026-12-06'), '2026-12-06');
 assert.equal(firstAutoDate('2027-01-01', '2026-12-06'), '2027-01-01');
+
+// Ask first: matured FDR waits for "Received"; typing the real amount records exactly that.
+import { settlement } from '../src/domain/investmentLinks';
+const askLink = link({ confirmPayout: true, sourceId: 'S9' });
+const dues: any[] = [];
+steps = planInvestmentAutomation({
+  ...base,
+  investments: [fdr],
+  links: { [linkKey(fdr)]: askLink },
+  today: '2026-12-06',
+  payoutDues: dues,
+});
+assert.equal(steps.length, 0);
+assert.equal(dues.length, 1);
+assert.equal(dues[0].expectedCash, 108100);
+// Typed amount 107,500 (more tax taken): principal back 100,000 + interest 7,500, then closed.
+const typed = settlement({
+  investment: fdr,
+  link: askLink,
+  sourceId: 'S9',
+  bank: 'City Bank',
+  label: 'FDR Sonali FDR',
+  maturity: '2026-12-01',
+  date: '2026-12-15',
+  principalBack: 100000,
+  interest: 7500,
+  renews: false,
+  interestCategory: 'Investment Returns',
+  feeCategory: '',
+  auto: false,
+});
+assert.deepEqual(
+  typed.txs.map((x) => [x.type, x.amount, x.date]),
+  [
+    ['Investment', -100000, '2026-12-15'],
+    ['Income', 7500, '2026-12-15'],
+  ],
+);
+assert.equal(typed.next, null);
+// Once those entries exist the FDR is no longer waiting.
+dues.length = 0;
+steps = planInvestmentAutomation({
+  ...base,
+  txs: typed.txs,
+  investments: [fdr],
+  links: { [linkKey(fdr)]: askLink },
+  today: '2026-12-06',
+  payoutDues: dues,
+});
+assert.equal(dues.length, 0);
+assert.equal(steps.at(-1)!.kind, 'close');
+// Lower than the deposit is recorded as an expense, never a negative income.
+assert.equal(
+  settlement({
+    investment: fdr,
+    link: askLink,
+    sourceId: 'S9',
+    bank: 'City Bank',
+    label: 'x',
+    maturity: '2026-12-01',
+    date: '2026-12-01',
+    principalBack: 100000,
+    interest: -500,
+    renews: false,
+    interestCategory: '',
+    feeCategory: 'Fees',
+    auto: false,
+  }).txs[1]!.type,
+  'Expense',
+);
 console.log('INVESTMENT LINK TESTS OK');

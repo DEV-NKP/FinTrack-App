@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import React from 'react';
 import { View } from 'react-native';
-import { DueRow, GoalReached } from '@/features/DuesCard';
+import { DueRow, GoalReached, PayoutDueRow } from '@/features/DuesCard';
 import { fmtDate } from '@/lib/format';
 import { useDueActions } from '@/hooks/useDueActions';
 import { useDerived } from '@/state/derived';
@@ -23,7 +23,7 @@ import {
 export default function Dues() {
   const router = useRouter();
   const { d, isLoading } = useDerived();
-  const { pay, skip, celebrated, busy } = useDueActions();
+  const { pay, skip, celebrated, receivePayout, busy } = useDueActions();
   if (isLoading || !d)
     return (
       <Screen title="Due payments" back={() => router.back()}>
@@ -48,18 +48,28 @@ export default function Dues() {
         />
       ))}
 
-      {dues.length ? (
+      {dues.length || d.payoutDues.length ? (
         <>
           <SectionTitle icon="clipboard-alert-outline">Due now</SectionTitle>
           <Card style={{ paddingVertical: 2 }}>
+            {d.payoutDues.map((due, i) => (
+              <View key={`${due.key}-${due.maturity}`}>
+                {i ? <Divider /> : null}
+                <PayoutDueRow
+                  due={due}
+                  busy={busy}
+                  onReceive={(a, date) => void receivePayout(due, a, date)}
+                />
+              </View>
+            ))}
             {dues.map((item, i) => (
               <View key={item.id}>
-                {i ? <Divider /> : null}
+                {i || d.payoutDues.length ? <Divider /> : null}
                 <DueRow
                   item={item}
                   today={d.today}
                   busy={busy}
-                  onPay={() => void pay([item])}
+                  onPay={(a) => void pay([item], a)}
                   onSkip={() => void skip([item])}
                 />
               </View>
@@ -70,12 +80,14 @@ export default function Dues() {
               <T muted>To pay in total</T>
               <Amount value={payTotal} v="title" />
             </View>
-            <Button
-              title={`Mark all ${dues.length} as done`}
-              icon="check-all"
-              onPress={() => void pay(dues)}
-              loading={busy}
-            />
+            {dues.some((x) => !x.askAmount) ? (
+              <Button
+                title={`Mark the ${dues.filter((x) => !x.askAmount).length} fixed ones as done`}
+                icon="check-all"
+                onPress={() => void pay(dues.filter((x) => !x.askAmount))}
+                loading={busy}
+              />
+            ) : null}
           </Card>
         </>
       ) : (

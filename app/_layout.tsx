@@ -25,6 +25,7 @@ import { ErrorBoundary } from '@/ui/ErrorBoundary';
 import { usePrefs } from '@/state/prefs';
 import * as SplashScreen from 'expo-splash-screen';
 import { useHydrated } from '@/state/hydrated';
+import { startSettingsSync, useSettingsStatus } from '@/services/settingsSync';
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1 } } });
@@ -40,8 +41,23 @@ function Shell() {
   const { d } = useDerived();
   const fmtPrefs = useFormatPrefs();
   const alertsOn = useAlerts((a) => a.enabled);
+  const settingsReady = useSettingsStatus((x) => x.readyFor) === id;
   useInvestmentAutomation();
   useDueNotifications();
+  // Settings live in the Sheet: load them when a Sheet opens (so a reinstall restores everything), save changes back.
+  useEffect(() => {
+    if (!id) return;
+    let stop: (() => void) | undefined;
+    let cancelled = false;
+    useSettingsStatus.getState().set(null);
+    void startSettingsSync(id)
+      .then((fn) => (cancelled ? fn() : (stop = fn)))
+      .catch(() => useSettingsStatus.getState().set(id));
+    return () => {
+      cancelled = true;
+      stop?.();
+    };
+  }, [id]);
   // Tapping a notification opens the screen it names (for example the due payments).
   const lastResponse = Notifications.useLastNotificationResponse();
   useEffect(() => {
@@ -82,9 +98,9 @@ function Shell() {
     const onConnect = first === 'connect';
     if (first === 'oauthredirect') return; // Google sign-in is returning; never navigate away mid-sign-in
     if (!id && !onConnect) router.replace('/connect');
-    else if (id && onConnect) router.replace(onboarded ? '/' : ('/welcome' as never));
-    else if (id && !onboarded && first !== 'welcome') router.replace('/welcome' as never);
-  }, [id, onboarded, segments, router]);
+    else if (id && onConnect && settingsReady) router.replace(onboarded ? '/' : ('/welcome' as never));
+    else if (id && settingsReady && !onboarded && first !== 'welcome') router.replace('/welcome' as never);
+  }, [id, onboarded, segments, router, settingsReady]);
   return (
     <>
       <StatusBar style={dark ? 'light' : 'dark'} />

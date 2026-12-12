@@ -13,7 +13,7 @@ const LAST_ROW = 305;
 const range = `${TAB.App}!A${FIRST_ROW}:B${LAST_ROW}`;
 const localKey = (sheetId: string) => `fintrack.meta.v1.${sheetId}`;
 const oldLocalKey = (sheetId: string) => `fintrack.links.v1.${sheetId}`;
-const PREFIXES = ['invlink:', 'goal:', 'bill:'];
+const PREFIXES = ['invlink:', 'goal:', 'bill:', 'settings:'];
 
 export type MetaMap = Record<string, string>;
 

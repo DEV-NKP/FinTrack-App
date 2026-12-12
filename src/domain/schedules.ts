@@ -46,6 +46,8 @@ export interface DueItem {
   /** Button wording: Pay a bill, Receive salary, Save for a goal. */
   verb: 'Pay' | 'Receive' | 'Save';
   tx: NewTransaction;
+  /** The real amount differs each time (salary, interest, a bill): ask for it, and the date, when confirming. */
+  askAmount: boolean;
   /** Goals only: row to update so "saved so far" grows with each payment. */
   goal?: Goal;
 }
@@ -144,6 +146,7 @@ export function planSchedules(input: ScheduleInput): ScheduleResult {
           amount,
           verb: 'Save',
           tx,
+          askAmount: plan.askAmount ?? false,
           goal,
         },
         plan,
@@ -184,6 +187,7 @@ export function planSchedules(input: ScheduleInput): ScheduleResult {
           amount: item.amount,
           verb: item.type === 'Income' ? 'Receive' : 'Pay',
           tx,
+          askAmount: plan.askAmount ?? item.type === 'Income',
         },
         plan,
       );

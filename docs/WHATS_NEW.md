@@ -1,3 +1,12 @@
+# Update 5 (Dec 2026)
+
+| Request | What was done |
+|---|---|
+| Settings lost on reinstall | Settings now live in the hidden `_App` sheet of your Google file and are restored when you sign in again: theme, number format, currency, mode, fiscal year, default account / payment, hidden-from-safe accounts, category icons and colours, notification rules, first-run setup done. Changes save automatically a moment after you make them. App lock / hide-in-recents stay per phone on purpose. Bank links and goal / bill plans were already stored there. |
+| Confirm on any day + real amount | A due payment stays until you confirm, on any day. For income (salary, interest) and for bills marked "amount is different each time", Confirm asks **how much you really got** and **the date**. Fixed payments stay one tap. "Mark fixed ones done" only covers fixed amounts. |
+| FDR / DPS interest | Linked investments can **ask at maturity** (default for new links): it shows as due, you type what the bank paid (tax / fees change it), principal and interest are recorded, then it closes or renews. Off = an estimate is added automatically as before. Confirmation OFF everywhere means no alert and no waiting. |
+| Reports | Day, week, month, quarter, year, fiscal year, 30 / 90 days, **all time** and **custom range**. Compares with the previous period, plain-language highlights, bars by day / week / month / year, balance line, categories with change, income sources, accounts, biggest expenses, habits. **PDF export with charts**, print, and CSV. |
+
 # Update 4 (Dec 2026)
 
 | Issue / request | What was done |

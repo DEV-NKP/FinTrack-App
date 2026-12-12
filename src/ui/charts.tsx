@@ -84,15 +84,17 @@ export function BarChart({
                 />
               );
             })}
-            <SvgText
-              x={pl + i * gw + gw / 2}
-              y={height - 4}
-              fontSize={9}
-              fill={c.textMuted}
-              textAnchor="middle"
-            >
-              {l}
-            </SvgText>
+            {i % Math.ceil(n / 12) === 0 ? (
+              <SvgText
+                x={pl + i * gw + gw / 2}
+                y={height - 4}
+                fontSize={9}
+                fill={c.textMuted}
+                textAnchor="middle"
+              >
+                {l}
+              </SvgText>
+            ) : null}
           </G>
         ))}
       </Svg>

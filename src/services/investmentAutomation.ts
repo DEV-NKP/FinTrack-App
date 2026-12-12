@@ -1,5 +1,5 @@
 import * as Notifications from 'expo-notifications';
-import { linkKey, planInvestmentAutomation, Step } from '@/domain/investmentLinks';
+import { linkKey, PayoutDue, planInvestmentAutomation, settlement, Step } from '@/domain/investmentLinks';
 import { ScheduleStep } from '@/domain/schedules';
 import { money, FormatPrefs } from '@/lib/format';
 import type { Derived } from '@/state/buildDerived';
@@ -20,6 +20,45 @@ export interface AutomationResult {
 const interestCategory = (d: Derived): string =>
   d.data.categories.find((c) => c.type === 'Income' && c.name === 'Investment Returns')?.name ?? '';
 
+/** Expense category for a payout that came in lower than the money put in. */
+const feeCategory = (d: Derived): string =>
+  d.data.categories.find((c) => c.type === 'Expense' && c.name === 'Bank Charges & Fees')?.name ?? '';
+
+/**
+ * The steps for a matured investment once the user typed what the bank paid (`received` = cash that reached the bank; for a
+ * renewing investment it is just the interest). The transactions are dated `date`, usually the day the money arrived.
+ */
+export function payoutSteps(due: PayoutDue, received: number, date: string, d: Derived): Step[] {
+  const result = settlement({
+    investment: due.investment,
+    link: due.link,
+    sourceId: due.sourceId,
+    bank: due.bank,
+    label: due.label,
+    maturity: due.maturity,
+    date,
+    principalBack: due.principalBack,
+    interest: due.renews ? received : received - due.principalBack,
+    renews: due.renews,
+    interestCategory: interestCategory(d),
+    feeCategory: feeCategory(d),
+    auto: false,
+  });
+  const steps: Step[] = result.txs.map((tx) => ({ kind: 'tx', tx }));
+  steps.push(
+    result.next
+      ? {
+          kind: 'renew',
+          oldKey: due.key,
+          investment: result.next.investment,
+          row: due.row,
+          link: result.next.link,
+        }
+      : { kind: 'close', row: due.row, key: due.key },
+  );
+  return steps;
+}
+
 /** The steps that are due right now (nothing is changed yet). */
 export function dueSteps(d: Derived, fmt: FormatPrefs): AutoStep[] {
   const investments = planInvestmentAutomation({
@@ -29,6 +68,7 @@ export function dueSteps(d: Derived, fmt: FormatPrefs): AutoStep[] {
     today: d.today,
     accounts: d.data.accounts.map((a) => a.name),
     interestCategory: interestCategory(d),
+    feeCategory: feeCategory(d),
     fmt: (n) => money(n, { ...fmt, hideAmounts: false, decimals: 0 }),
   });
   return [...investments, ...d.schedule.autoSteps];

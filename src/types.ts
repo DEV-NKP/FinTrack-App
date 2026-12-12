@@ -107,6 +107,8 @@ export interface InvestmentLink {
   autoFrom: string;
   /** Start date of the lump-sum payment the app already recorded, so a renewal does not record it again. */
   openingDone?: string;
+  /** At maturity ask me how much the bank really paid (tax and fees differ) instead of adding an estimate by itself. */
+  confirmPayout?: boolean;
   /** Ties every automatic transaction back to this investment. Older links have none; their id is derived from the key. */
   sourceId?: string;
   /** Transaction ids the user deleted. They are never created again. */
@@ -130,6 +132,8 @@ export interface SchedulePlan {
   toAccount: string;
   /** Goals: money saved per payment. */
   amount: number;
+  /** Ask for the real amount (and date) when confirming, because it differs each time: salary, interest, utility bills. */
+  askAmount?: boolean;
   /** Goals: how the amount was chosen. */
   mode: 'monthly' | 'byDate';
   /** First payment date. Never earlier than the day the plan was created: nothing is back-filled. */

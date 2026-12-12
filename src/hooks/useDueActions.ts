@@ -1,6 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
+import type { PayoutDue } from '@/domain/investmentLinks';
 import type { DueItem } from '@/domain/schedules';
+import { payoutSteps, runInvestmentAutomation } from '@/services/investmentAutomation';
 import { friendlyError } from '@/services/google/errors';
 import { useRepo, useTxActions } from '@/state/data';
 import { useDerived } from '@/state/derived';
@@ -20,10 +22,16 @@ export function useDueActions() {
 
   /** Records each payment as a transaction dated on its due date, and raises a goal's "saved so far". */
   const pay = useCallback(
-    async (items: DueItem[]) => {
+    async (items: DueItem[], actual?: { amount: number; date: string }) => {
       if (!repo || !items.length || busy) return;
       setBusy(true);
       try {
+        // A typed amount / date (salary, interest, a changing bill) replaces the expected ones. The id stays the same.
+        const paid = (item: DueItem): DueItem =>
+          actual
+            ? { ...item, amount: actual.amount, tx: { ...item.tx, amount: actual.amount, date: actual.date } }
+            : item;
+        items = items.map(paid);
         for (const item of items) await add(item.tx);
         const perGoal = new Map<number, { item: DueItem; total: number }>();
         for (const item of items) {
@@ -47,6 +55,24 @@ export function useDueActions() {
     [repo, add, busy, toast], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
+  /** "Received": the user typed what the bank paid for a matured investment. */
+  const receivePayout = useCallback(
+    async (due: PayoutDue, amount: number, date: string) => {
+      if (!repo || !d || busy) return;
+      setBusy(true);
+      try {
+        await runInvestmentAutomation(payoutSteps(due, amount, date, d), repo, add);
+        await refresh();
+        toast('Added to your bank');
+      } catch (e) {
+        toast(friendlyError(e).message, { tone: 'error' });
+      } finally {
+        setBusy(false);
+      }
+    },
+    [repo, d, add, busy, toast], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
   /** "Not this time": the date is remembered so it does not show as due again. */
   const skip = useCallback(
     async (items: DueItem[]) => {
@@ -67,5 +93,5 @@ export function useDueActions() {
     [repo, d?.plans], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
-  return { pay, skip, celebrated, busy };
+  return { pay, skip, celebrated, receivePayout, busy };
 }

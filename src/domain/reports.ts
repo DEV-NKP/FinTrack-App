@@ -3,7 +3,8 @@ import { fiscalRange, fiscalStartYearOf } from '@/lib/format';
 import { AccountDef, KeywordRule, Transaction } from '@/types';
 import { monthTotals, resolveCategory } from './aggregate';
 
-export type PeriodKind = 'month' | 'quarter' | 'year' | 'fiscal' | 'last90' | 'custom';
+export type PeriodKind =
+  'day' | 'week' | 'month' | 'quarter' | 'year' | 'fiscal' | 'last30' | 'last90' | 'all' | 'custom';
 export interface Period {
   from: string;
   to: string;
@@ -16,6 +17,21 @@ export function periodFor(kind: PeriodKind, ref: string, fiscalStartMonth: numbe
   const y = Number(ref.slice(0, 4)),
     m = Number(ref.slice(5, 7));
   switch (kind) {
+    case 'day':
+      return { from: ref, to: ref, label: ref };
+    case 'week': {
+      // Monday to Sunday around `ref`.
+      const dow = (new Date(ref + 'T00:00:00Z').getUTCDay() + 6) % 7;
+      const from = new Date(Date.parse(ref + 'T00:00:00Z') - dow * 86_400_000).toISOString().slice(0, 10);
+      const to = new Date(Date.parse(from + 'T00:00:00Z') + 6 * 86_400_000).toISOString().slice(0, 10);
+      return { from, to, label: `Week of ${from}` };
+    }
+    case 'last30': {
+      const d = new Date(Date.parse(ref + 'T00:00:00Z') - 29 * 86_400_000).toISOString().slice(0, 10);
+      return { from: d, to: ref, label: 'Last 30 days' };
+    }
+    case 'all':
+      return custom ?? { from: ref, to: ref, label: 'All time' };
     case 'month':
       return { from: `${y}-${pad(m)}-01`, to: `${y}-${pad(m)}-${lastDay(y, m)}`, label: ref.slice(0, 7) };
     case 'quarter': {
