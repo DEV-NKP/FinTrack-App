@@ -70,6 +70,25 @@ export class SlotTable<T extends { row: number }> {
     });
     return out;
   }
+  /**
+   * Reads ONE column of the table (for example the Entry ID column) and returns value -> rows. Much lighter than reading
+   * every column: used to check "does this entry already exist?" and to find duplicates on big Sheets.
+   */
+  async keyRows(colIndex: number): Promise<Map<string, number[]>> {
+    const c = colName(this.first + colIndex);
+    const [col] = await this.api.batchGet(this.id, [
+      `${this.def.tab}!${c}${this.def.firstRow}:${c}${this.def.lastRow}`,
+    ]);
+    const out = new Map<string, number[]>();
+    (col ?? []).forEach((r, i) => {
+      const v = r?.[0];
+      if (v === undefined || v === null || v === '') return;
+      const key = String(v);
+      out.set(key, [...(out.get(key) ?? []), this.def.firstRow + i]);
+    });
+    return out;
+  }
+
   async list(): Promise<T[]> {
     const [values] = await this.api.batchGet(this.id, [this.range]);
     return this.ingest(values ?? []);

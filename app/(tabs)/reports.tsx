@@ -10,6 +10,8 @@ import { addMonths, daysBetween, parseIso, toIso } from '@/lib/dates';
 import { fmtDate, money, pct } from '@/lib/format';
 import { printReport, sharePdf } from '@/services/reportExport';
 import { reportHtml } from '@/services/reportHtml';
+import { reportDoc } from '@/domain/statements';
+import { shareXlsx } from '@/services/xlsxExport';
 import { useSession } from '@/state/session';
 import { useDerived } from '@/state/derived';
 import { useFormatPrefs, usePrefs } from '@/state/prefs';
@@ -163,6 +165,7 @@ export default function Reports() {
       setBusy(false);
     }
   };
+  const exportXlsx = () => run(() => shareXlsx(reportDoc(r, inPeriod(d.txs, period), owner), fileName));
   const exportCsv = () =>
     run(async () => {
       const file = new File(Paths.cache, `${fileName}.csv`);
@@ -458,7 +461,13 @@ export default function Reports() {
           onPress={() => void run(() => printReport(html()))}
         />
         <Button
-          title="Transactions as CSV (Excel)"
+          title="Excel workbook (summary, charts data, transactions)"
+          icon="microsoft-excel"
+          variant="soft"
+          onPress={() => void exportXlsx()}
+        />
+        <Button
+          title="Transactions as CSV"
           icon="file-delimited-outline"
           variant="soft"
           onPress={() => void exportCsv()}

@@ -9,6 +9,7 @@ import {
 import { useFormatPrefs } from '@/state/prefs';
 import { useRepo, useTxActions } from '@/state/data';
 import { useDerived } from '@/state/derived';
+import { withAutomationLock } from '@/services/automationLock';
 import { useOnline } from './useOnline';
 import { useToast } from '@/ui/toast';
 
@@ -39,7 +40,11 @@ export function useInvestmentAutomation(): void {
     running.current = true;
     void (async () => {
       try {
-        const result = await runInvestmentAutomation(steps, repo, add);
+        // Only one phone at a time runs automatic payments for this Sheet.
+        let result: Awaited<ReturnType<typeof runInvestmentAutomation>> = { changed: false, messages: [] };
+        await withAutomationLock(repo.spreadsheetId, async () => {
+          result = await runInvestmentAutomation(steps, repo, add);
+        });
         await qc.invalidateQueries({ queryKey: ['data', repo.spreadsheetId] });
         await notifyPayouts(result.messages);
         if (result.messages[0]) toast(result.messages[0]);

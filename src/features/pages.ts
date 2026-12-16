@@ -12,6 +12,8 @@ export interface PageDef {
   group: PageGroup;
   level: AppMode;
   color: string;
+  /** Only shown when this optional feature is switched on in Settings > Features. */
+  feature?: 'tax' | 'zakat';
 }
 export const GROUPS: PageGroup[] = [
   'Money',
@@ -24,6 +26,63 @@ export const GROUPS: PageGroup[] = [
 
 /** One registry feeds the More menu, global search and the Plan hub, so nothing is ever hard to find. */
 export const PAGES: PageDef[] = [
+  {
+    id: 'quick',
+    title: 'Quick entry (type or speak)',
+    desc: 'Say "lunch 250 bKash" or type several entries at once, English or Bangla',
+    route: '/quick',
+    icon: 'microphone-outline',
+    keywords: 'quick type speak voice bangla natural language add fast sms',
+    group: 'Money',
+    level: 'simple',
+    color: '#FF7A2F',
+  },
+  {
+    id: 'forecast',
+    title: 'Cash forecast',
+    desc: '90 days ahead: low-balance warning date and ideas for spare money',
+    route: '/forecast',
+    icon: 'chart-timeline-variant',
+    keywords: 'forecast future cash flow predict low balance warning invest suggestion surplus',
+    group: 'Plan ahead',
+    level: 'simple',
+    color: '#2F6BFF',
+  },
+  {
+    id: 'recap',
+    title: 'Recaps & year in review',
+    desc: 'Your week, month and year in a few cards, shareable as PDF',
+    route: '/recap',
+    icon: 'calendar-star',
+    keywords: 'recap weekly monthly summary year review wrapped annual',
+    group: 'Insights & tools',
+    level: 'simple',
+    color: '#A06BFF',
+  },
+  {
+    id: 'tax',
+    title: 'Income tax estimate',
+    desc: 'Tax-year report, estimate and Excel export (Bangladesh NBR)',
+    route: '/tax',
+    icon: 'file-document-edit-outline',
+    keywords: 'tax income nbr return tin rebate fiscal year assessment',
+    group: 'Insights & tools',
+    level: 'standard',
+    color: '#00A2C7',
+    feature: 'tax',
+  },
+  {
+    id: 'zakat',
+    title: 'Zakat calculator',
+    desc: 'Nisab, 2.5% due and a report, from your own balances',
+    route: '/zakat',
+    icon: 'hand-heart-outline',
+    keywords: 'zakat nisab gold silver charity islamic 2.5 sadaqah',
+    group: 'Insights & tools',
+    level: 'standard',
+    color: '#22C08A',
+    feature: 'zakat',
+  },
   {
     id: 'dues',
     title: 'Due payments',
@@ -334,4 +393,6 @@ export const PAGES: PageDef[] = [
   },
 ];
 const rank: Record<AppMode, number> = { simple: 0, standard: 1, advanced: 2 };
-export const visibleIn = (mode: AppMode) => PAGES.filter((p) => rank[p.level] <= rank[mode]);
+/** Pages for a mode, leaving out optional features (tax, Zakat) that are switched off. */
+export const visibleIn = (mode: AppMode, features: { tax?: boolean; zakat?: boolean } = {}) =>
+  PAGES.filter((p) => rank[p.level] <= rank[mode] && (!p.feature || features[p.feature]));

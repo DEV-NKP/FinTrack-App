@@ -115,8 +115,14 @@ export function DueRow({
             {item.name}
           </T>
           <T v="caption" muted numberOfLines={1}>
-            {item.kind === 'goal' ? 'Goal saving' : item.verb === 'Receive' ? 'Expected income' : 'Bill'} ·{' '}
-            {when}, {fmtDate(item.date)}
+            {item.kind === 'goal'
+              ? 'Goal saving'
+              : item.kind === 'dps'
+                ? 'DPS instalment'
+                : item.verb === 'Receive'
+                  ? 'Expected income'
+                  : 'Bill'}{' '}
+            · {when}, {fmtDate(item.date)}
           </T>
         </View>
         <Amount value={item.verb === 'Receive' ? item.amount : -item.amount} v="headline" />

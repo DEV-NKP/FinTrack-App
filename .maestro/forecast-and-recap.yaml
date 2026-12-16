@@ -1,0 +1,9 @@
+appId: com.niloypaul.fintrack
+---
+- launchApp
+- tapOn: "More"
+- tapOn: "Cash forecast"
+- assertVisible: "Ideas for your money"
+- back
+- tapOn: "Recaps & year in review"
+- assertVisible: "Year in review"

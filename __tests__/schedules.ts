@@ -221,3 +221,18 @@ assert.equal(legacy.data.links['ucb fdr|2020-12-19']!.suppressed!.length, 1);
 assert.equal(suppressId(owned, 'plain-uuid', true).change, null);
 assert.equal(suppressId(owned, 'auto:rec:NOPE:2026-01-01', true).change, null);
 console.log('SUPPRESS TESTS OK');
+
+// ---- Duplicate cleaner: keeps the first row of an automatic id and removes the rest. Never touches typed entries.
+import { duplicateRows } from '../src/domain/dedupe';
+const dup = duplicateRows([
+  { id: 'auto:dps:S1:2026-12-05', row: 12 },
+  { id: 'auto:dps:S1:2026-12-05', row: 9 },
+  { id: 'auto:dps:S1:2026-12-05', row: 30 },
+  { id: 'auto:rec:S2:2026-12-01', row: 5 },
+  { id: 'abc', row: 6 },
+  { id: 'abc', row: 7 },
+  { id: 'auto:goal:G:2026-12-01', row: -5 },
+  { id: 'auto:goal:G:2026-12-01', row: 8 },
+]);
+assert.deepEqual(dup, [{ id: 'auto:dps:S1:2026-12-05', keep: 9, remove: [12, 30] }]);
+console.log('DEDUPE TESTS OK');

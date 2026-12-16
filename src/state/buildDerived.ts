@@ -1,7 +1,7 @@
 import { accountBalances, categoryBreakdown, monthTotals } from '@/domain/aggregate';
 import { budgetLines, viewGoal } from '@/domain/budget';
 import { anomalies, duplicates, healthScore, safeToSpend } from '@/domain/insights';
-import { planSchedules } from '@/domain/schedules';
+import { DueItem, planSchedules } from '@/domain/schedules';
 import { viewInvestment } from '@/domain/investments';
 import {
   PAYOUT_ID_PREFIX,
@@ -43,7 +43,7 @@ export function buildDerived(
   );
   // Goal and bill payments: which are due (waiting for Paid), which the app records by itself, which are coming.
   const plans = data.plans ?? {};
-  const schedule = planSchedules({
+  const planned = planSchedules({
     goals: data.goals,
     recurring: data.recurring,
     plans,
@@ -54,6 +54,7 @@ export function buildDerived(
   });
   // Matured investments that wait for the user to type what the bank really paid.
   const payoutDues: PayoutDue[] = [];
+  const instalmentDues: DueItem[] = [];
   planInvestmentAutomation({
     investments: data.investments,
     links,
@@ -63,7 +64,15 @@ export function buildDerived(
     interestCategory: '',
     fmt: String,
     payoutDues,
+    instalmentDues,
   });
+  // DPS instalments that ask for confirmation join the other due payments (Home card, Due payments page, notification).
+  const schedule = {
+    ...planned,
+    dues: [...planned.dues, ...instalmentDues].sort(
+      (a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name),
+    ),
+  };
   const loans = data.loans.map((l) => viewLoan(l, today, cfg.dueAlertDays));
   const goals = data.goals.map((g) => viewGoal(g, today));
   const budget = budgetLines(data.categories, txs, ym, data.keywords, cfg.warnThreshold);

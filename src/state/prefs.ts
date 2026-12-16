@@ -27,6 +27,45 @@ export interface Prefs extends FormatPrefs {
   safeExclude: string[];
   categoryMeta: Record<string, CategoryMeta>;
   onboarded: boolean;
+
+  // ---- Recaps and forecast (synced with the Sheet)
+  recapWeekly: boolean;
+  /** 0 = Sunday ... 6 = Saturday. */
+  recapWeekday: number;
+  recapHour: number;
+  recapMonthly: boolean;
+  recapMonthDay: number;
+  /** Lowest cash & bank balance you want to keep; the forecast warns when it may go under. */
+  forecastBuffer: number;
+  forecastAlerts: boolean;
+  /** Yearly rate used in investment ideas when you have no FDR to learn from. */
+  assumedRate: number;
+
+  // ---- Optional features (switched on in Settings > Features)
+  taxEnabled: boolean;
+  zakatEnabled: boolean;
+  taxCategory: 'general' | 'womanSenior' | 'disabled' | 'freedomFighter';
+  taxFirstTime: boolean;
+  /** Tax already paid in the income year (deducted from salary, advance tax...). */
+  taxPaid: number;
+  taxDeductions: number;
+  /** Eligible investment for the rebate. -1 = work it out from your transactions. */
+  taxInvestmentOverride: number;
+  taxHeads: Record<string, 'salary' | 'interest' | 'rent' | 'business' | 'other' | 'exempt' | 'ignore'>;
+  zakatBasis: 'silver' | 'gold';
+  goldPrice: number;
+  silverPrice: number;
+  goldGrams: number;
+  silverGrams: number;
+  zakatReceivables: number;
+  zakatStock: number;
+  zakatOther: number;
+  zakatDebtMode: 'emi' | 'none' | 'full';
+  /** The day your zakat year ends (ISO date). */
+  zakatDate: string;
+
+  /** This phone only: run payments, reminders and recaps in the background. */
+  backgroundSync: boolean;
 }
 const DEFAULTS: Prefs = {
   ...DEFAULT_FORMAT,
@@ -46,6 +85,33 @@ const DEFAULTS: Prefs = {
   safeExclude: [],
   categoryMeta: {},
   onboarded: false,
+  recapWeekly: true,
+  recapWeekday: 5,
+  recapHour: 19,
+  recapMonthly: true,
+  recapMonthDay: 1,
+  forecastBuffer: 0,
+  forecastAlerts: true,
+  assumedRate: 0.08,
+  taxEnabled: false,
+  zakatEnabled: false,
+  taxCategory: 'general',
+  taxFirstTime: false,
+  taxPaid: 0,
+  taxDeductions: 0,
+  taxInvestmentOverride: -1,
+  taxHeads: {},
+  zakatBasis: 'silver',
+  goldPrice: 0,
+  silverPrice: 0,
+  goldGrams: 0,
+  silverGrams: 0,
+  zakatReceivables: 0,
+  zakatStock: 0,
+  zakatOther: 0,
+  zakatDebtMode: 'emi',
+  zakatDate: '',
+  backgroundSync: true,
 };
 interface Store extends Prefs {
   set: (p: Partial<Prefs>) => void;

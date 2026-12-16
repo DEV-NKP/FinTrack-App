@@ -1,10 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { NetworkError } from '@/services/google/sheetsApi';
 import { SheetRepository } from '@/services/sheet/repository';
 import { applyPending } from '@/domain/pending';
 import { friendlyError } from '@/services/google/errors';
+import { loadSheetData } from '@/services/loadSheet';
+import { readSnapshot } from '@/services/snapshotStore';
 import { enqueue, flush, pendingFor } from '@/services/sync/offlineQueue';
 import { isAutoId } from '@/domain/sources';
 import { suppressId } from '@/domain/suppress';
@@ -33,38 +35,52 @@ export const useRepo = (): SheetRepository | null => {
 };
 
 /** Loads everything in one request. Falls back to the last on-device snapshot when offline. */
+/**
+ * Loads the Sheet. Opens instantly from the copy saved on the phone, then asks Google (one tiny request) whether the Sheet
+ * changed. Only when it did, or the copy is old, is the full data downloaded again - this is what keeps big Sheets fast.
+ */
 export function useData() {
   const repo = useRepo();
+  const qc = useQueryClient();
+  const id = repo?.spreadsheetId;
+
+  // Show the saved copy right away while the real check runs in the background.
+  useEffect(() => {
+    if (!repo || !id) return;
+    let cancelled = false;
+    void (async () => {
+      if (qc.getQueryData(['data', id])) return;
+      const snap = await readSnapshot(id);
+      if (!snap || cancelled || qc.getQueryData(['data', id])) return;
+      const d = repo.decode(snap.raw);
+      qc.setQueryData<AppData>(
+        ['data', id],
+        { ...d, transactions: applyPending(d.transactions, pendingFor(id).pending) },
+        { updatedAt: 0 },
+      );
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [repo, id, qc]);
+
   return useQuery<AppData>({
-    queryKey: ['data', repo?.spreadsheetId],
+    queryKey: ['data', id],
     enabled: !!repo,
     staleTime: 60_000,
     queryFn: async () => {
-      try {
-        const d = await repo!.loadAll();
-        d.transactions = await repo!.ensureEntryIds(d.transactions);
-        void AsyncStorage.setItem(
-          cacheKeyFor(repo!.spreadsheetId),
-          JSON.stringify({ id: repo!.spreadsheetId, d }),
-        );
-        return { ...d, transactions: applyPending(d.transactions, pendingFor(repo!.spreadsheetId).pending) };
-      } catch (e) {
-        if (e instanceof NetworkError) {
-          const raw =
-            (await AsyncStorage.getItem(cacheKeyFor(repo!.spreadsheetId))) ??
-            (await AsyncStorage.getItem(CACHE_KEY));
-          const c = raw ? (JSON.parse(raw) as { id: string; d: AppData }) : null;
-          if (c && c.id === repo!.spreadsheetId)
-            return {
-              ...c.d,
-              transactions: applyPending(c.d.transactions, pendingFor(repo!.spreadsheetId).pending),
-            };
-        }
-        throw e;
-      }
+      const d = await loadSheetData(repo!);
+      return { ...d, transactions: applyPending(d.transactions, pendingFor(repo!.spreadsheetId).pending) };
     },
   });
 }
+
+/** After our own changes the full reload waits a little, so adding several entries in a row does not download the Sheet each time. */
+let reloadTimer: ReturnType<typeof setTimeout> | undefined;
+const scheduleReload = (qc: ReturnType<typeof useQueryClient>, key: unknown[]) => {
+  clearTimeout(reloadTimer);
+  reloadTimer = setTimeout(() => void qc.invalidateQueries({ queryKey: key }), 12_000);
+};
 
 const msg = (e: unknown) => friendlyError(e).message;
 
@@ -81,7 +97,7 @@ export function useTxActions() {
     if (!repo) return;
     try {
       await flush(repo);
-      await qc.invalidateQueries({ queryKey: key });
+      scheduleReload(qc, key);
     } catch (e) {
       toast(msg(e), { tone: 'error' });
     }

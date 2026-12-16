@@ -27,6 +27,32 @@ const SYNCED_PREFS = [
   'safeExclude',
   'categoryMeta',
   'onboarded',
+  'recapWeekly',
+  'recapWeekday',
+  'recapHour',
+  'recapMonthly',
+  'recapMonthDay',
+  'forecastBuffer',
+  'forecastAlerts',
+  'assumedRate',
+  'taxEnabled',
+  'zakatEnabled',
+  'taxCategory',
+  'taxFirstTime',
+  'taxPaid',
+  'taxDeductions',
+  'taxInvestmentOverride',
+  'taxHeads',
+  'zakatBasis',
+  'goldPrice',
+  'silverPrice',
+  'goldGrams',
+  'silverGrams',
+  'zakatReceivables',
+  'zakatStock',
+  'zakatOther',
+  'zakatDebtMode',
+  'zakatDate',
 ] as const satisfies readonly (keyof Prefs)[];
 
 export interface SettingsBlob {
@@ -44,6 +70,11 @@ export const useSettingsStatus = create<{ readyFor: string | null; set: (id: str
   }),
 );
 
+let suspended = false;
+/** Stops saving settings to the Sheet (used while wiping this phone, so the reset is not written back). */
+export const suspendSettingsSync = (): void => {
+  suspended = true;
+};
 const syncedAtKey = (sheetId: string) => `fintrack.settingsAt.v1.${sheetId}`;
 
 /** What is on this phone right now (without the timestamp, so it can be compared). */
@@ -80,10 +111,12 @@ async function readRemote(sheetId: string): Promise<SettingsBlob | null> {
  * (a fresh install) takes the Sheet's; otherwise this phone's settings are saved to the Sheet. Returns a function that stops watching.
  */
 export async function startSettingsSync(sheetId: string): Promise<() => void> {
+  suspended = false;
   const remote = await readRemote(sheetId);
   const localAt = Number((await AsyncStorage.getItem(syncedAtKey(sheetId))) ?? 0);
   let last = '';
   const push = async () => {
+    if (suspended) return;
     const now = collectSettings();
     const text = JSON.stringify(now);
     if (text === last) return;

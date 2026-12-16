@@ -314,4 +314,51 @@ assert.equal(
   }).txs[1]!.type,
   'Expense',
 );
+
+// DPS "ask first": instalments wait as dues, nothing is recorded by itself, paid or skipped ones disappear.
+const dpsLink = link({ autoFrom: '2026-10-05', confirmInstalments: true, sourceId: 'D1' });
+const instal: any[] = [];
+steps = planInvestmentAutomation({
+  ...base,
+  investments: [dps],
+  links: { [linkKey(dps)]: dpsLink },
+  today: '2026-12-06',
+  instalmentDues: instal,
+});
+assert.equal(txs(steps).length, 0);
+assert.deepEqual(
+  instal.map((x) => x.date),
+  ['2026-10-05', '2026-11-05', '2026-12-05'],
+);
+assert.ok(
+  instal.every(
+    (x) =>
+      x.kind === 'dps' && x.amount === 5000 && x.tx.type === 'Investment' && x.id.startsWith('auto:dps:D1:'),
+  ),
+);
+instal.length = 0;
+planInvestmentAutomation({
+  ...base,
+  txs: [{ id: instal.length ? '' : 'auto:dps:D1:2026-10-05' }],
+  investments: [dps],
+  links: { [linkKey(dps)]: { ...dpsLink, suppressed: ['auto:dps:D1:2026-11-05'] } },
+  today: '2026-12-06',
+  instalmentDues: instal,
+});
+assert.deepEqual(
+  instal.map((x) => x.date),
+  ['2026-12-05'],
+);
+// Without "ask first" the same instalments are recorded automatically (as before).
+assert.equal(
+  txs(
+    planInvestmentAutomation({
+      ...base,
+      investments: [dps],
+      links: { [linkKey(dps)]: link({ autoFrom: '2026-10-05' }) },
+      today: '2026-12-06',
+    }),
+  ).length,
+  3,
+);
 console.log('INVESTMENT LINK TESTS OK');

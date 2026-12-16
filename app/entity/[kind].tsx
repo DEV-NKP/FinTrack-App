@@ -103,7 +103,9 @@ function Form({
       link.bank
         ? {
             ...link,
-            autoFrom: link.autoFrom || firstAutoDate(String(v.start), todayIso()),
+            autoFrom: link.fromStart
+              ? String(v.start)
+              : link.autoFrom || firstAutoDate(String(v.start), todayIso()),
             // Older links have no source id: keep the one their automatic entries already use.
             sourceId: link.sourceId || (oldLinkKey ? hash(oldLinkKey) : newSourceId()),
           }

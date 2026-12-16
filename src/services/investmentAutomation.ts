@@ -1,5 +1,6 @@
 import * as Notifications from 'expo-notifications';
 import { linkKey, PayoutDue, planInvestmentAutomation, settlement, Step } from '@/domain/investmentLinks';
+import { duplicateRows } from '@/domain/dedupe';
 import { ScheduleStep } from '@/domain/schedules';
 import { money, FormatPrefs } from '@/lib/format';
 import type { Derived } from '@/state/buildDerived';
@@ -8,7 +9,8 @@ import { ensurePermission } from './alertRunner';
 import { SheetRepository } from './sheet/repository';
 
 /** Everything the app can do by itself: bank entries for investments, goal savings and bills that need no confirmation. */
-export type AutoStep = Step | ScheduleStep;
+/** `dedupe`: remove extra copies of an automatic entry (rows to clear). */
+export type AutoStep = Step | ScheduleStep | { kind: 'dedupe'; id: string; remove: number[] };
 
 /** What running the automation did, so the caller can refresh screens and tell the user. */
 export interface AutomationResult {
@@ -71,12 +73,18 @@ export function dueSteps(d: Derived, fmt: FormatPrefs): AutoStep[] {
     feeCategory: feeCategory(d),
     fmt: (n) => money(n, { ...fmt, hideAmounts: false, decimals: 0 }),
   });
-  return [...investments, ...d.schedule.autoSteps];
+  const duplicates = duplicateRows(d.txs).map((x): AutoStep => ({
+    kind: 'dedupe',
+    id: x.id,
+    remove: x.remove,
+  }));
+  return [...investments, ...d.schedule.autoSteps, ...duplicates];
 }
 
 /** A short text that identifies a step, used to stop a step that keeps failing from being retried forever. */
 export function stepSignature(x: AutoStep): string {
   if (x.kind === 'tx') return x.tx.id;
+  if (x.kind === 'dedupe') return `dedupe:${x.id}`;
   if (x.kind === 'goalSaved') return `goalSaved:${x.goal.row}:${x.add}`;
   return `${x.kind}:${'row' in x ? x.row : x.key}`;
 }
@@ -96,6 +104,8 @@ export async function runInvestmentAutomation(
       await addTransaction(step.tx);
       const message = 'message' in step ? step.message : undefined;
       if (message && !messages.includes(message)) messages.push(message);
+    } else if (step.kind === 'dedupe') {
+      for (const row of step.remove) await repo.transactions.remove(row, { force: true });
     } else if (step.kind === 'goalSaved') {
       const { row: _row, ...goal } = step.goal;
       await repo.goals.update(step.goal.row, { ...goal, saved: step.goal.saved + step.add });
@@ -121,4 +131,13 @@ export async function notifyPayouts(messages: string[]): Promise<void> {
       content: { title: 'Investment payout', body, data: { route: '/' } },
       trigger: null,
     });
+}
+
+/**
+ * Adds a transaction unless one with the same id is already in the Sheet (checked by reading just the Entry ID column).
+ * Used where the offline queue is not involved, for example the background job.
+ */
+export async function addIfAbsent(repo: SheetRepository, tx: NewTransaction): Promise<void> {
+  const rows = await repo.transactions.keyRows(11);
+  if (!rows.has(tx.id)) await repo.addTransaction(tx);
 }

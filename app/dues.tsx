@@ -107,7 +107,7 @@ export default function Dues() {
                 {i ? <Divider /> : null}
                 <Row
                   title={x.name}
-                  subtitle={`${x.kind === 'goal' ? 'Goal saving' : 'Bill'} · ${fmtDate(x.date)}`}
+                  subtitle={`${x.kind === 'goal' ? 'Goal saving' : x.kind === 'dps' ? 'DPS instalment' : 'Bill'} · ${fmtDate(x.date)}`}
                   right={<Amount value={x.verb === 'Receive' ? x.amount : -x.amount} v="headline" />}
                 />
               </View>

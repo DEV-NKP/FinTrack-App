@@ -107,6 +107,10 @@ export interface InvestmentLink {
   autoFrom: string;
   /** Start date of the lump-sum payment the app already recorded, so a renewal does not record it again. */
   openingDone?: string;
+  /** DPS: wait for "Paid" before each monthly instalment is recorded (shows as due) instead of recording it by itself. */
+  confirmInstalments?: boolean;
+  /** DPS: also record the instalments from the start date (earlier months were not recorded yet). */
+  fromStart?: boolean;
   /** At maturity ask me how much the bank really paid (tax and fees differ) instead of adding an estimate by itself. */
   confirmPayout?: boolean;
   /** Ties every automatic transaction back to this investment. Older links have none; their id is derived from the key. */

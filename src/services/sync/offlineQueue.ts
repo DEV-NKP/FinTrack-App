@@ -82,9 +82,13 @@ export async function enqueue(op: Distributive<QueueOp>, sheetId?: string): Prom
 
 const opId = (op: QueueOp): string => ('txId' in op ? op.txId : op.tx.id);
 
+/** Column index of the Entry ID inside the transactions range (A..L). */
+const ENTRY_ID_COL = 11;
+
 async function apply(repo: SheetRepository, op: QueueOp): Promise<void> {
-  const list = await repo.transactions.list();
-  const existing = list.find((t) => t.id === opId(op));
+  // Only the Entry ID column is read (not the whole table), so this stays fast on big Sheets.
+  const rows = (await repo.transactions.keyRows(ENTRY_ID_COL)).get(opId(op));
+  const existing = rows?.length ? { row: rows[0]! } : undefined;
   switch (op.kind) {
     case 'tx.add':
       if (existing) return; // already applied (replay after a dropped response)

@@ -24,3 +24,6 @@ export async function sharePdf(html: string, fileName: string): Promise<void> {
 
 /** Opens the system print dialog for the report. */
 export const printReport = (html: string): Promise<void> => Print.printAsync({ html });
+
+/** Share any ready-made HTML page as a PDF (tax report, Zakat report...). */
+export { sharePdf as shareHtmlPdf };

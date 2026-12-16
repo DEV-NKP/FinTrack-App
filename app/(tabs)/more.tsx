@@ -15,8 +15,9 @@ export default function More() {
   const router = useRouter();
   const url = useSession((s) => s.spreadsheetUrl);
   const mode = usePrefs((s) => s.mode);
+  const prefs = { taxEnabled: usePrefs((s) => s.taxEnabled), zakatEnabled: usePrefs((s) => s.zakatEnabled) };
   const go = (p: string) => router.push(p as never);
-  const pages = visibleIn(mode);
+  const pages = visibleIn(mode, { tax: prefs.taxEnabled, zakat: prefs.zakatEnabled });
   return (
     <Screen title="More" noSearch>
       <Pressable

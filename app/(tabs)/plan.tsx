@@ -16,6 +16,7 @@ export default function Plan() {
   const router = useRouter();
   const { d, isLoading } = useDerived();
   const mode = usePrefs((s) => s.mode);
+  const prefs = { taxEnabled: usePrefs((s) => s.taxEnabled), zakatEnabled: usePrefs((s) => s.zakatEnabled) };
   const go = (p: string) => router.push(p as never);
   if (isLoading || !d)
     return (
@@ -83,7 +84,7 @@ export default function Plan() {
       </T>
     ),
   };
-  const tiles = visibleIn(mode).filter((p) =>
+  const tiles = visibleIn(mode, { tax: prefs.taxEnabled, zakat: prefs.zakatEnabled }).filter((p) =>
     ['budgets', 'recurring', 'periodic', 'goals', 'investments', 'loans', 'calendar', 'income'].includes(
       p.id,
     ),

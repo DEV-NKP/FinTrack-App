@@ -30,3 +30,12 @@ Links are stored in the hidden `_App` sheet (rows 6+) and on the phone (`src/ser
 `src/domain/schedules.ts` decides what is due, automatic or coming up (pure, tested). `src/domain/sources.ts` defines the
 `auto:<kind>:<sourceId>:<date>` id that ties every automatic transaction to its source. `src/domain/suppress.ts` remembers deleted
 entries. Plans are stored with `src/services/sheet/metaStore.ts`. Screens: `app/dues.tsx`, `app/auto-entries.tsx`.
+
+## Forecast, recaps, tax and Zakat
+`src/domain/nlEntry.ts` (sentences to transactions), `cashflow.ts` (forecast and investment ideas), `recap.ts`, `incomeTax.ts`, `zakat.ts`,
+`statements.ts` (documents for PDF / Excel). `src/services/background*.ts` and `insightNotifications.ts` run in the background.
+Tax rates live in `TAX_RULES` (one table per assessment year): update it after each budget.
+
+## Tests
+`npm test` runs the pure-logic tests (`__tests__/`, with `tsx`) and the screen tests (`__screens__/`, Jest). `.maestro/` has flows
+for a real phone: `maestro test .maestro/quick-entry.yaml`.

@@ -346,3 +346,84 @@ export function Heatmap({ ym, totals, color }: { ym: string; totals: Map<string,
     </View>
   );
 }
+
+/**
+ * Two lines on one chart for the cash forecast: "expected" (solid) and "cautious" (dashed), a line for the balance you want to
+ * keep, and a marker on the first day the cautious line goes under it.
+ */
+export function ForecastChart({
+  labels,
+  expected,
+  cautious,
+  buffer,
+  warnIndex,
+  height = 190,
+}: {
+  labels: string[];
+  expected: number[];
+  cautious: number[];
+  buffer: number;
+  warnIndex: number | null;
+  height?: number;
+}) {
+  const { c } = useTheme();
+  const f = useFormatPrefs();
+  const n = expected.length;
+  if (n < 2) return <View style={{ height }} />;
+  const all = [...expected, ...cautious, 0, buffer];
+  const min = Math.min(...all);
+  const max = Math.max(...all);
+  const span = max - min || 1;
+  const pl = 40;
+  const pb = 20;
+  const ph = height - pb - 10;
+  const step = (W - pl - 6) / (n - 1);
+  const y = (v: number) => 6 + ph * (1 - (v - min) / span);
+  const path = (vals: number[]) =>
+    vals.map((v, i) => `${i ? 'L' : 'M'}${(pl + i * step).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+  const ticks = [min, (min + max) / 2, max];
+  const every = Math.ceil(n / 5);
+  return (
+    <Svg width="100%" height={height} viewBox={`0 0 ${W} ${height}`} accessibilityLabel="Cash forecast chart">
+      {ticks.map((t, i) => (
+        <G key={i}>
+          <Line x1={pl} x2={W - 6} y1={y(t)} y2={y(t)} stroke={c.border} strokeWidth={1} />
+          <SvgText x={pl - 4} y={y(t) + 3} fontSize={9} fill={c.textMuted} textAnchor="end">
+            {compactNumber(t, f.lakhCrore)}
+          </SvgText>
+        </G>
+      ))}
+      <Line x1={pl} x2={W - 6} y1={y(0)} y2={y(0)} stroke={c.expense} strokeWidth={1} opacity={0.5} />
+      {buffer > 0 ? (
+        <Line
+          x1={pl}
+          x2={W - 6}
+          y1={y(buffer)}
+          y2={y(buffer)}
+          stroke={c.warn}
+          strokeWidth={1}
+          strokeDasharray="4 3"
+        />
+      ) : null}
+      <Path d={path(cautious)} fill="none" stroke={c.warn} strokeWidth={2} strokeDasharray="5 4" />
+      <Path d={path(expected)} fill="none" stroke={c.primary} strokeWidth={2.5} />
+      {warnIndex !== null ? (
+        <Circle cx={pl + warnIndex * step} cy={y(cautious[warnIndex]!)} r={5} fill={c.expense} />
+      ) : null}
+      {labels.map((l, i) =>
+        i % every === 0 ? (
+          <SvgText
+            key={i}
+            x={pl + i * step}
+            y={height - 4}
+            fontSize={9}
+            fill={c.textMuted}
+            textAnchor="middle"
+          >
+            {l}
+          </SvgText>
+        ) : null,
+      )}
+    </Svg>
+  );
+}

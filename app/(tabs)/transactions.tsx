@@ -15,6 +15,9 @@ import { Transaction, TxType } from '@/types';
 
 const TYPES: (TxType | 'All')[] = ['All', 'Expense', 'Income', 'Transfer', 'Investment'];
 
+/** How many days of transactions are drawn at a time. */
+const PAGE_DAYS = 40;
+
 export default function Transactions() {
   const { c } = useTheme();
   const router = useRouter();
@@ -44,11 +47,14 @@ export default function Transactions() {
     );
   }, [d, q, type, acc, ym, ranged, params.from, params.to, params.cat]);
 
-  const groups = useMemo(() => {
+  // Only a page of days is drawn at first, so a Sheet with thousands of entries stays smooth. "Show older" adds more.
+  const [shownDays, setShownDays] = useState(PAGE_DAYS);
+  const allGroups = useMemo(() => {
     const m = new Map<string, Transaction[]>();
     for (const t of list) (m.get(t.date) ?? m.set(t.date, []).get(t.date)!).push(t);
     return [...m.entries()];
   }, [list]);
+  const groups = useMemo(() => allGroups.slice(0, shownDays), [allGroups, shownDays]);
   const dayTotal = (ts: Transaction[]) =>
     ts.reduce((s, t) => s + (t.type === 'Income' ? t.amount : t.type === 'Expense' ? -t.amount : 0), 0);
   if (isLoading || !d)
@@ -154,6 +160,14 @@ export default function Transactions() {
           </View>
         ))
       )}
+      {allGroups.length > groups.length ? (
+        <Button
+          title={`Show older (${allGroups.length - groups.length} more days)`}
+          variant="soft"
+          icon="chevron-down"
+          onPress={() => setShownDays((n) => n + PAGE_DAYS)}
+        />
+      ) : null}
       <Sheet visible={!!sel} onClose={() => setSel(null)} title={sel?.note || sel?.type}>
         <Button
           title="Edit"

@@ -9,7 +9,9 @@ import * as Crypto from 'expo-crypto';
 import { resolveCategory } from '@/domain/aggregate';
 import { accountIcon, paymentIcon } from '@/domain/categoryMeta';
 import { useCatStyle } from '@/features/catstyle';
-import { parseQuickEntry, parseSms } from '@/domain/parse';
+import { parseEntries } from '@/domain/nlEntry';
+import { parseSms } from '@/domain/parse';
+import { nlContextOf } from '@/state/nlContext';
 import { todayIso } from '@/lib/dates';
 import { useTxActions } from '@/state/data';
 import { useDerived } from '@/state/derived';
@@ -35,6 +37,8 @@ export default function AddTransaction() {
     dup?: string;
     type?: string;
     amount?: string;
+    date?: string;
+    payment?: string;
     note?: string;
     account?: string;
     toAccount?: string;
@@ -55,13 +59,13 @@ export default function AddTransaction() {
     (d
       ? {
           id: editing ? source!.id : Crypto.randomUUID(),
-          date: source?.date ?? todayIso(),
+          date: source?.date ?? p.date ?? todayIso(),
           type: source?.type ?? (p.type as TxType | undefined) ?? 'Expense',
           account: source?.account ?? p.account ?? (prefs.defaultAccount || d.data.accounts[0]?.name || ''),
           toAccount: source?.toAccount ?? p.toAccount ?? '',
           category: source?.category ?? p.category ?? '',
           amount: source?.amount ?? (p.amount ? Number(p.amount) : 0),
-          payment: source?.payment ?? (prefs.defaultPayment || ''),
+          payment: source?.payment ?? p.payment ?? (prefs.defaultPayment || ''),
           note: source?.note ?? p.note ?? '',
         }
       : null);
@@ -115,7 +119,24 @@ export default function AddTransaction() {
     .map((x) => x.name);
   const auto = resolveCategory({ type: form.type, category: '', note: form.note }, d.data.keywords);
 
-  const apply = (dr: ReturnType<typeof parseQuickEntry>) => {
+  /** Fills the form from the first entry found in the typed sentence. */
+  const fillFromText = () => {
+    const dr = parseEntries(quick, nlContextOf(d, prefs))[0];
+    if (!dr) return;
+    setF({
+      ...form,
+      type: dr.type,
+      amount: dr.amount || form.amount,
+      account: dr.account || form.account,
+      toAccount: dr.toAccount || form.toAccount,
+      category: dr.category || form.category,
+      payment: dr.payment || form.payment,
+      note: dr.note || form.note,
+      date: dr.date,
+    });
+    setHint(dr.warnings[0] ?? 'Filled from your text - please check');
+  };
+  const apply = (dr: NonNullable<ReturnType<typeof parseSms>>) => {
     setF({
       ...form,
       type: dr.type,
@@ -183,9 +204,14 @@ export default function AddTransaction() {
               title="Fill"
               icon="auto-fix"
               variant="soft"
-              onPress={() =>
-                quick && apply(parseQuickEntry(quick, d.data.accounts, d.data.payments, todayIso()))
-              }
+              onPress={() => quick && fillFromText()}
+              style={{ flex: 1 }}
+            />
+            <Button
+              title="Voice / many"
+              icon="microphone-outline"
+              variant="soft"
+              onPress={() => router.push('/quick' as never)}
               style={{ flex: 1 }}
             />
             <Button

@@ -36,7 +36,7 @@ export function byDateAmount(target: number, saved: number, startFrom: string, t
 export interface DueItem {
   /** Id of the transaction this payment becomes. */
   id: string;
-  kind: 'goal' | 'bill';
+  kind: 'goal' | 'bill' | 'dps';
   sourceId: string;
   /** `goal:<name>` or `bill:<name>`: where the plan is stored. */
   planKey: string;
@@ -62,6 +62,8 @@ export interface ScheduleResult {
   autos: DueItem[];
   /** Payments that need confirmation and are not due yet. */
   upcoming: DueItem[];
+  /** Every payment dated after today within the horizon, confirmation or not (for the cash-flow forecast). */
+  future: DueItem[];
   /** Goals that reached their target and have not been celebrated yet. */
   completed: { goal: Goal; planKey: string }[];
   /** What the app does by itself right now. */
@@ -88,12 +90,20 @@ const MAX_PAYMENTS = 600;
 export function planSchedules(input: ScheduleInput): ScheduleResult {
   const { today, plans, txIds, accounts } = input;
   const until = addDays(today, input.horizonDays ?? 60);
-  const result: ScheduleResult = { dues: [], autos: [], upcoming: [], completed: [], autoSteps: [] };
+  const result: ScheduleResult = {
+    dues: [],
+    autos: [],
+    upcoming: [],
+    future: [],
+    completed: [],
+    autoSteps: [],
+  };
   const pick = (name: string): string => (accounts.includes(name) ? name : input.fallbackAccount);
 
   const sort = (a: DueItem, b: DueItem) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name);
   const place = (item: DueItem, plan: SchedulePlan) => {
     if (item.date > today) {
+      result.future.push(item);
       if (plan.confirm) result.upcoming.push(item);
       return;
     }
@@ -194,6 +204,7 @@ export function planSchedules(input: ScheduleInput): ScheduleResult {
     }
   }
 
+  result.future.sort(sort);
   result.dues.sort(sort);
   result.upcoming.sort(sort);
   result.autos.sort(sort);

@@ -57,6 +57,22 @@ export function InvestmentLinkFields({
             value={link.recordPayments}
             onChange={(v) => onChange({ ...link, recordPayments: v })}
           />
+          {isDps && link.recordPayments ? (
+            <>
+              <SwitchRow
+                label="Ask me before each instalment"
+                hint="Each month shows as due, with a Paid button, until you confirm it. Off: it is recorded by itself on the date."
+                value={link.confirmInstalments ?? false}
+                onChange={(v) => onChange({ ...link, confirmInstalments: v })}
+              />
+              <SwitchRow
+                label="Include earlier months since the start date"
+                hint="Off: only instalments from today on are recorded, because earlier ones may already be in your records."
+                value={link.fromStart ?? false}
+                onChange={(v) => onChange({ ...link, fromStart: v })}
+              />
+            </>
+          ) : null}
           <SwitchRow
             label="Return the principal to the bank at maturity"
             hint="Turn off if the money never left your bank balance in this app"

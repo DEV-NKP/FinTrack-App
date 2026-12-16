@@ -8,6 +8,7 @@ import { forget } from '@/services/connect';
 import { signOut } from '@/services/google/auth';
 import { wipeLocalAndSignOut } from '@/services/wipe';
 import { CACHE_KEY, cacheKeyFor, useConfigActions } from '@/state/data';
+import { deleteSnapshot } from '@/services/snapshotStore';
 import { useDerived } from '@/state/derived';
 import { AppMode, ThemeMode, usePrefs } from '@/state/prefs';
 import { useSession } from '@/state/session';
@@ -34,6 +35,11 @@ const MONTHS = [
   'November',
   'December',
 ];
+const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const HOUR_NAMES = Array.from(
+  { length: 24 },
+  (_, h) => `${h % 12 === 0 ? 12 : h % 12}:00 ${h < 12 ? 'AM' : 'PM'}`,
+);
 const THEMES: [ThemeMode, string][] = [
   ['dark', 'Dark'],
   ['light', 'Light'],
@@ -249,6 +255,85 @@ export default function Settings() {
         />
       </Card>
 
+      <SectionTitle icon="calendar-star">Recaps & forecast</SectionTitle>
+      <Card style={{ gap: 8 }}>
+        <SwitchRow
+          label="Weekly recap"
+          hint="A short summary of last week"
+          value={p.recapWeekly}
+          onChange={(v) => p.set({ recapWeekly: v })}
+        />
+        {p.recapWeekly ? (
+          <SelectField
+            label="Send it on"
+            value={WEEKDAY_NAMES[p.recapWeekday]!}
+            options={WEEKDAY_NAMES}
+            onChange={(v) => p.set({ recapWeekday: WEEKDAY_NAMES.indexOf(v) })}
+          />
+        ) : null}
+        <SwitchRow
+          label="Monthly recap"
+          hint="A summary of last month on the 1st"
+          value={p.recapMonthly}
+          onChange={(v) => p.set({ recapMonthly: v })}
+        />
+        {p.recapWeekly || p.recapMonthly ? (
+          <SelectField
+            label="Time of day"
+            value={HOUR_NAMES[p.recapHour]!}
+            options={HOUR_NAMES}
+            onChange={(v) => p.set({ recapHour: HOUR_NAMES.indexOf(v) })}
+          />
+        ) : null}
+        <SwitchRow
+          label="Low-balance warning"
+          hint="Tell me when the forecast shows my cash running low"
+          value={p.forecastAlerts}
+          onChange={(v) => p.set({ forecastAlerts: v })}
+        />
+        <SwitchRow
+          label="Run in the background"
+          hint="Record automatic payments and send reminders even when the app is closed (this phone only)"
+          value={p.backgroundSync}
+          onChange={(v) => p.set({ backgroundSync: v })}
+        />
+      </Card>
+
+      <SectionTitle icon="toggle-switch-outline">Features</SectionTitle>
+      <Card style={{ gap: 8 }}>
+        <T v="caption" muted>
+          Switch on only what you use. Each one adds its own page and report.
+        </T>
+        <SwitchRow
+          label="Income tax estimate"
+          hint="Tax-year report and estimate (Bangladesh NBR rules)"
+          value={p.taxEnabled}
+          onChange={(v) => p.set({ taxEnabled: v })}
+        />
+        <SwitchRow
+          label="Zakat calculator"
+          hint="Nisab and 2.5% from your balances, with a report"
+          value={p.zakatEnabled}
+          onChange={(v) => p.set({ zakatEnabled: v })}
+        />
+        {p.taxEnabled ? (
+          <Button
+            title="Open income tax"
+            variant="soft"
+            icon="file-document-edit-outline"
+            onPress={() => router.push('/tax' as never)}
+          />
+        ) : null}
+        {p.zakatEnabled ? (
+          <Button
+            title="Open Zakat"
+            variant="soft"
+            icon="hand-heart-outline"
+            onPress={() => router.push('/zakat' as never)}
+          />
+        ) : null}
+      </Card>
+
       <SectionTitle icon="google-spreadsheet">Sheet rules (saved in your Sheet)</SectionTitle>
       {cfg ? (
         <Card style={{ gap: 4 }}>
@@ -338,6 +423,7 @@ export default function Settings() {
               CACHE_KEY,
               ...(session.spreadsheetId ? [cacheKeyFor(session.spreadsheetId)] : []),
             ]);
+            if (session.spreadsheetId) deleteSnapshot(session.spreadsheetId);
             toast('Offline copy cleared');
           }}
         />

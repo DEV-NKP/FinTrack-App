@@ -29,7 +29,9 @@ export async function syncDueNotifications(d: Derived, fmt: FormatPrefs, sheetId
   const fresh = new Set<string>();
 
   // 1) Payments that just became due.
-  const newlyDue = d.schedule.dues.filter((x) => d.plans[x.planKey]?.notify && !notified.has(x.id));
+  const newlyDue = d.schedule.dues.filter(
+    (x) => (x.kind === 'dps' || d.plans[x.planKey]?.notify) && !notified.has(x.id),
+  );
   if (newlyDue.length) {
     const total = newlyDue.reduce((s, x) => s + x.amount, 0);
     const one = newlyDue[0]!;
@@ -92,7 +94,8 @@ export async function syncDueNotifications(d: Derived, fmt: FormatPrefs, sheetId
     if (n.identifier.startsWith('due:')) await Notifications.cancelScheduledNotificationAsync(n.identifier);
   const nextPerPlan = new Map<string, (typeof d.schedule.upcoming)[number]>();
   for (const x of d.schedule.upcoming)
-    if (d.plans[x.planKey]?.notify && !nextPerPlan.has(x.planKey)) nextPerPlan.set(x.planKey, x);
+    if ((x.kind === 'dps' || d.plans[x.planKey]?.notify) && !nextPerPlan.has(x.planKey))
+      nextPerPlan.set(x.planKey, x);
   for (const x of nextPerPlan.values()) {
     const when = new Date(`${x.date}T${String(REMINDER_HOUR).padStart(2, '0')}:00:00`);
     if (when.getTime() <= Date.now()) continue;

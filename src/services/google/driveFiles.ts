@@ -23,3 +23,14 @@ export async function listVisibleSheets(): Promise<DriveSheet[]> {
     (a, b) => Number(b.appProperties?.fintrack === '1') - Number(a.appProperties?.fintrack === '1'),
   );
 }
+
+/**
+ * Google's change counter for a file. It goes up every time anything in the Sheet changes, so comparing it with the number saved
+ * on the phone tells us - with one tiny request - whether the big download is needed at all.
+ */
+export async function getFileVersion(fileId: string): Promise<string> {
+  const r = await gfetch<{ version?: string; modifiedTime?: string }>(
+    `${CONFIG.api.drive}/files/${fileId}?fields=${encodeURIComponent('version,modifiedTime')}`,
+  );
+  return r.version ?? r.modifiedTime ?? '';
+}

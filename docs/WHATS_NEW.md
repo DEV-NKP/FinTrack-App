@@ -1,3 +1,18 @@
+# Update 6 (Dec 2026)
+
+| Request | What was done |
+|---|---|
+| Quick entry, Bangla and voice | **Quick entry** page (and a bar in Add): type or speak "lunch 250 bKash", "tea 20, lunch 250", "রিকশা ৫০ ক্যাশ". Dates (yesterday, 3 days ago, 5 dec, last friday), amounts (1.5k, 2 lakh, 100+50), accounts, payment methods and categories are picked up, shown for checking, and saved in one tap. Works offline. Voice uses the phone's speech service (English or Bangla). |
+| 90-day cash forecast | **Cash forecast** page and Home card. Salary, bills, EMIs, goal savings, DPS instalments, FDR payouts and unconfirmed dues are added to your cash, with a daily allowance for everyday spending learned from your history. Expected and cautious lines, **the day your balance may run low**, a safe daily spend, month-by-month totals. |
+| Investment ideas | From the forecast: emergency fund first, then a lump sum for an FDR (using the rate of your own FDRs) and a monthly DPS, which maturing FDRs are safe to renew, and idle cash. Nothing is suggested while a shortfall is coming. Planning only, not advice. |
+| Recaps and year in review | Weekly and monthly recap notifications (day and time are yours to choose), a **Recaps** page with a Year in Review (best month, biggest expense, no-spend streak...), shareable as PDF. |
+| Tax-year report and Excel | **Income tax estimate** (optional feature): July-June income year, income by head, salary exemption, slabs, rebate, minimum tax, tax paid. PDF report and **Excel workbook** (summary, tables, formulas). Reports also export to Excel now. |
+| Zakat (optional feature) | Nisab from silver or gold price, 2.5% on zakatable wealth, zakat date with next-year reminder, zakat given so far, record a payment, PDF and Excel. Tax and Zakat are separate switches in Settings, Features. |
+| Runs while the app is closed | A background job (about hourly) records automatic payments, sends due reminders, recaps and low-balance warnings. Switch in Settings. |
+| Two phones, duplicates | A short lock in the Sheet, a check of the Entry ID column before every append, and an automatic cleaner that removes extra copies of automatic entries. |
+| Big Sheets | The app opens from a saved copy and downloads again only when Google says the Sheet changed; adding entries no longer reads the whole table; the Activity list shows entries in pages. |
+| Screen tests | 14 screen tests (Jest + Testing Library) plus Maestro flows in `.maestro/` for a real phone. |
+
 # Update 5 (Dec 2026)
 
 | Request | What was done |

@@ -35,6 +35,7 @@ import {
 import { Ring, Sparkline } from '@/ui/charts';
 import { PayoutsCard } from '@/features/PayoutsCard';
 import { DuesCard } from '@/features/DuesCard';
+import { ForecastCard } from '@/features/ForecastCard';
 
 /** One of the three small cards under the main balance (Net worth / Invested / Loans). */
 function SummaryColumn({
@@ -197,9 +198,16 @@ export default function Home() {
         {quick('Transfer', 'swap-horizontal-circle-outline', 'Transfer', c.info)}
         {!simple ? quick('Invest', 'sprout-outline', 'Investment', c.invest) : null}
       </View>
+      <Button
+        title="Type or speak an entry"
+        icon="microphone-outline"
+        variant="soft"
+        onPress={() => go('/quick')}
+      />
 
       <DuesCard d={d} />
       <PayoutsCard d={d} />
+      {!simple ? <ForecastCard d={d} /> : null}
 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         <AlertChip

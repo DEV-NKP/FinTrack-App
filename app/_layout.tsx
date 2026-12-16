@@ -41,6 +41,7 @@ function Shell() {
   const { d } = useDerived();
   const fmtPrefs = useFormatPrefs();
   const alertsOn = useAlerts((a) => a.enabled);
+  const backgroundSync = usePrefs((x) => x.backgroundSync);
   const settingsReady = useSettingsStatus((x) => x.readyFor) === id;
   useInvestmentAutomation();
   useDueNotifications();
@@ -69,8 +70,9 @@ function Shell() {
   }, []);
   useEffect(() => startProfileSync(), []);
   useEffect(() => {
-    void setBackgroundAlerts(alertsOn);
-  }, [alertsOn]);
+    // The background job also runs automatic payments, reminders and recaps, so it is on by default.
+    if (id) void setBackgroundAlerts(alertsOn);
+  }, [alertsOn, id, backgroundSync]);
   // Privacy screen: hides the app in the recent-apps list and blocks screenshots/screen recording.
   useEffect(() => {
     (privacyScreen

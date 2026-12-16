@@ -1,0 +1,14 @@
+# Real-phone smoke test (run with: maestro test .maestro/quick-entry.yaml).
+# Needs a development build with a test Google account already signed in.
+appId: com.niloypaul.fintrack
+---
+- launchApp
+- assertVisible: "Type or speak an entry"
+- tapOn: "Type or speak an entry"
+- tapOn:
+    id: "Describe your transactions"
+- inputText: "tea 20, lunch 250 bKash"
+- assertVisible: "2 entries found"
+- tapOn: "Save 2 transactions"
+- back
+- assertVisible: "Home"

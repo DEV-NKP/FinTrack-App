@@ -1,0 +1,11 @@
+# Regression flow for the keyboard / navigation-bar fixes.
+appId: com.niloypaul.fintrack
+---
+- launchApp
+- tapOn: "Add transaction"
+- tapOn:
+    id: "Amount"
+- inputText: "100+120"
+- assertVisible: "= .*220.*"
+- hideKeyboard
+- assertVisible: "Save"

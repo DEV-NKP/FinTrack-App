@@ -2,6 +2,7 @@ import { addMonths } from '@/lib/dates';
 import { Investment, InvestmentLink, NewTransaction, RenewMode, Transaction } from '@/types';
 import { InvestmentView, viewInvestment } from './investments';
 import { autoId, hash } from './sources';
+import type { DueItem } from './schedules';
 
 /**
  * Bank automation for FDR / DPS / other investments.
@@ -27,6 +28,7 @@ export const defaultLink = (): InvestmentLink => ({
   recordPayments: true,
   returnPrincipal: true,
   confirmPayout: true,
+  confirmInstalments: true,
   autoFrom: '',
 });
 
@@ -80,6 +82,8 @@ export interface PlanInput {
   fmt: (n: number) => string;
   /** Output: matured investments that wait for the user to type the amount the bank paid. */
   payoutDues?: PayoutDue[];
+  /** Output: DPS instalments that wait for "Paid" (the link asks for confirmation). */
+  instalmentDues?: DueItem[];
 }
 
 /** A matured investment that waits for "Received" (the user confirms the real amount). */
@@ -251,8 +255,27 @@ export function planInvestmentAutomation(input: PlanInput): Step[] {
         const date = addMonths(inv.start, k);
         if (date > today) break;
         if (date < link.autoFrom) continue;
+        const id = autoId('dps', sid, date);
+        if (link.confirmInstalments) {
+          // Ask first: it shows as due until the user confirms (or skips) it. Nothing is recorded by itself.
+          if (seen.has(id) || blocked.has(id)) continue;
+          const note = `DPS instalment ${k + 1}/${inv.tenureMonths}: ${inv.name}`;
+          input.instalmentDues?.push({
+            id,
+            kind: 'dps',
+            sourceId: sid,
+            planKey: `dps:${key}`,
+            name: `${inv.name} instalment`,
+            date,
+            amount: inv.amount,
+            verb: 'Pay',
+            askAmount: false,
+            tx: entry(id, date, 'Investment', '', inv.amount, note),
+          });
+          continue;
+        }
         const note = `DPS instalment ${k + 1}/${inv.tenureMonths}: ${inv.name} (auto)`;
-        addTx(entry(autoId('dps', sid, date), date, 'Investment', '', inv.amount, note));
+        addTx(entry(id, date, 'Investment', '', inv.amount, note));
       }
     }
 

@@ -103,3 +103,8 @@ Reply to reviews, watch Play Console's Android vitals (crashes/ANRs), and keep `
 - **Data deletion (Play Console > App content > Data safety > account/data deletion):** https://getfintrack.pages.dev/delete-data
 - Developer: Niloy Kanti Paul (https://dev-nkp.github.io/)
 - In-app: About, Legal and Settings screens link to all of these; Settings > Delete data on this phone and sign out wipes local data and revokes Google access.
+
+## Voice entry and the microphone permission
+The microphone is used only when the person taps Speak on Quick entry. Speech is turned into text by the phone's own speech service
+(Google on Android, Apple on iOS); FinTrack does not record, store or upload audio. Declare microphone access with that purpose in
+the Data safety form and the iOS privacy details.

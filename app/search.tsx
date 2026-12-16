@@ -7,6 +7,7 @@ import { useCatStyle } from '@/features/catstyle';
 import { PAGES } from '@/features/pages';
 import { fmtDate } from '@/lib/format';
 import { useDerived } from '@/state/derived';
+import { usePrefs } from '@/state/prefs';
 import { radius, space } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 import { Icon, IconBadge } from '@/ui/Icon';
@@ -42,9 +43,13 @@ export default function Search() {
   const router = useRouter();
   const cs = useCatStyle();
   const { d } = useDerived();
+  const taxOn = usePrefs((x) => x.taxEnabled);
+  const zakatOn = usePrefs((x) => x.zakatEnabled);
   const [q, setQ] = useState('');
   const index = useMemo(() => {
-    const items: SearchItem[] = PAGES.map((p) =>
+    const items: SearchItem[] = PAGES.filter(
+      (p) => !p.feature || (p.feature === 'tax' ? taxOn : zakatOn),
+    ).map((p) =>
       mk({
         kind: 'page',
         title: p.title,

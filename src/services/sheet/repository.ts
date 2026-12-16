@@ -7,6 +7,7 @@ import { sheetsApi } from '../google/sheetsApi';
 import * as C from './codecs';
 import * as meta from './metaStore';
 import type { InvestmentLink, SchedulePlan } from '@/types';
+import type { Cell } from '../google/errors';
 import { SlotTable } from './slotTable';
 
 export interface DoctorIssue {
@@ -90,6 +91,12 @@ function parseGroup<T>(
   return out;
 }
 
+/** What one full read of the Sheet returns, kept on the phone so the app can open instantly. */
+export interface RawSnapshot {
+  res: Cell[][][];
+  stored: Record<string, string>;
+}
+
 export class SheetRepository {
   readonly transactions: SlotTable<Transaction>;
   readonly categories;
@@ -120,6 +127,11 @@ export class SheetRepository {
 
   /** One network round-trip for the whole data set. */
   async loadAll() {
+    return this.decode(await this.fetchRaw());
+  }
+
+  /** Reads everything from the Sheet without decoding (so it can be saved on the phone as it is). */
+  async fetchRaw(): Promise<RawSnapshot> {
     const tables = [
       this.transactions,
       this.categories,
@@ -139,6 +151,12 @@ export class SheetRepository {
       ]),
       meta.loadMeta(this.spreadsheetId),
     ]);
+    return { res, stored };
+  }
+
+  /** Turns the raw Sheet values into app data. Also remembers each row, so edits can detect that someone else changed it. */
+  decode(raw: RawSnapshot) {
+    const { res, stored } = raw;
     const cfgCol = (res[9] ?? []).map((r) => Number(r[0] ?? 0));
     const config: SheetConfig = {
       warnThreshold: cfgCol[0] ?? 0.8,
