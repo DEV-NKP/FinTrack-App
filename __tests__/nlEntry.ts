@@ -122,4 +122,17 @@ assert.deepEqual(
 );
 assert.equal(many[2]!.date, '2026-12-09');
 assert.equal(many[2]!.category, 'Housing / Rent');
+
+// Voice: repeated results replace each other instead of piling up.
+import { voiceText } from '../src/lib/voice';
+assert.equal(voiceText('', 'cash 200 travel'), 'cash 200 travel');
+assert.equal(voiceText('', 'cash 200 travel, cash 200 travel, cash 200 travel'), 'cash 200 travel');
+assert.equal(voiceText('tea 20', 'lunch 250'), 'tea 20, lunch 250');
+assert.equal(voiceText('tea 20,', 'lunch 250'), 'tea 20, lunch 250');
+let box = 'tea 20';
+for (const guess of ['lunch', 'lunch 250', 'lunch 250 bkash', 'lunch 250 bkash', 'lunch 250 bkash'])
+  box = voiceText('tea 20', guess);
+assert.equal(box, 'tea 20, lunch 250 bkash'); // five results, one entry
+assert.equal(voiceText('tea 20', ''), 'tea 20');
+assert.equal(parseEntries(voiceText('', 'cash 200 travel, Cash 200 Travel'), ctx).length, 1);
 console.log('NL ENTRY TESTS OK');

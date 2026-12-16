@@ -82,3 +82,16 @@ export async function startVoice(lang: VoiceLang, words: string[], h: VoiceHandl
     subs.forEach((s) => s.remove());
   };
 }
+
+/**
+ * Text for the box while listening. The recogniser may report the same sentence many times (growing guesses, then several
+ * "final" results), so the box is always REPLACED with: what was typed before + the latest transcript. Never appended.
+ * Immediate repeats inside the transcript ("cash 200 travel, cash 200 travel") collapse into one.
+ */
+export function voiceText(before: string, transcript: string): string {
+  const parts = transcript.split(/\s*[,\n;]\s*/).filter(Boolean);
+  const unique = parts.filter((p, i) => i === 0 || p.toLowerCase() !== parts[i - 1]!.toLowerCase());
+  const said = unique.join(', ');
+  const base = before.trim().replace(/[,\s]+$/, '');
+  return base && said ? `${base}, ${said}` : said || before;
+}

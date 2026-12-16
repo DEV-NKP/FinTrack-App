@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, TextInput, View } from 'react-native';
 import { NlDraft, parseEntries } from '@/domain/nlEntry';
 import { fmtDate } from '@/lib/format';
-import { startVoice, VoiceLang, voiceAvailable } from '@/lib/voice';
+import { startVoice, VoiceLang, voiceAvailable, voiceText } from '@/lib/voice';
 import { useTxActions } from '@/state/data';
 import { useDerived } from '@/state/derived';
 import { nlContextOf } from '@/state/nlContext';
@@ -58,6 +58,8 @@ export default function QuickEntry() {
   const [needSettings, setNeedSettings] = useState(false);
   const [saving, setSaving] = useState(false);
   const stop = useRef<(() => void) | null>(null);
+  /** What was already in the box when listening started; the spoken words are added after it. */
+  const before = useRef('');
   useEffect(() => () => stop.current?.(), []);
 
   const drafts = useMemo(
@@ -86,10 +88,10 @@ export default function QuickEntry() {
     }
     setVoiceNote('');
     setNeedSettings(false);
+    before.current = text;
     setListening(true);
     stop.current = await startVoice(lang, words, {
-      onText: (t, final) =>
-        setText((prev) => (final && prev && !prev.endsWith(',') ? `${prev}, ${t}` : final ? t : t)),
+      onText: (t) => setText(voiceText(before.current, t)),
       onEnd: () => setListening(false),
       onBlocked: () => setNeedSettings(true),
       onError: (m) => {
