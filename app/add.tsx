@@ -1,4 +1,3 @@
-import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
@@ -10,7 +9,6 @@ import { resolveCategory } from '@/domain/aggregate';
 import { accountIcon, paymentIcon } from '@/domain/categoryMeta';
 import { useCatStyle } from '@/features/catstyle';
 import { parseEntries } from '@/domain/nlEntry';
-import { parseSms } from '@/domain/parse';
 import { nlContextOf } from '@/state/nlContext';
 import { todayIso } from '@/lib/dates';
 import { useTxActions } from '@/state/data';
@@ -136,25 +134,6 @@ export default function AddTransaction() {
     });
     setHint(dr.warnings[0] ?? 'Filled from your text - please check');
   };
-  const apply = (dr: NonNullable<ReturnType<typeof parseSms>>) => {
-    setF({
-      ...form,
-      type: dr.type,
-      amount: dr.amount ?? form.amount,
-      account: dr.account ?? form.account,
-      toAccount: dr.toAccount ?? form.toAccount,
-      payment: dr.payment ?? form.payment,
-      note: dr.note || form.note,
-      date: dr.date ?? form.date,
-    });
-    setHint(dr.hint ?? 'Filled from your text - please check');
-  };
-  const pasteSms = async () => {
-    const text = await Clipboard.getStringAsync();
-    const dr = text ? parseSms(text, d.data.accounts, todayIso()) : null;
-    if (dr) apply(dr);
-    else toast('No amount found in the clipboard text', { tone: 'error' });
-  };
 
   const save = async () => {
     const e: Record<string, string> = {};
@@ -199,27 +178,21 @@ export default function AddTransaction() {
             autoCapitalize="none"
             placeholder="Type, then tap Fill"
           />
-          <View style={{ flexDirection: 'row', gap: 8 }}>
+          {/* Two compact buttons side by side; they wrap under each other on a very narrow screen. */}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             <Button
               title="Fill"
               icon="auto-fix"
               variant="soft"
               onPress={() => quick && fillFromText()}
-              style={{ flex: 1 }}
+              style={{ minHeight: 42, paddingHorizontal: 16 }}
             />
             <Button
               title="Voice / many"
               icon="microphone-outline"
               variant="soft"
-              onPress={() => router.push('/quick' as never)}
-              style={{ flex: 1 }}
-            />
-            <Button
-              title="Paste SMS"
-              icon="message-text-outline"
-              variant="soft"
-              onPress={() => void pasteSms()}
-              style={{ flex: 1 }}
+              onPress={() => router.push('/quick?voice=1' as never)}
+              style={{ minHeight: 42, paddingHorizontal: 16 }}
             />
           </View>
           {hint ? (

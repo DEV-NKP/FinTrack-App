@@ -1,7 +1,7 @@
-import { addMonths } from '@/lib/dates';
+import { addMonths, daysBetween } from '@/lib/dates';
 import { Investment, InvestmentLink, NewTransaction, RenewMode, Transaction } from '@/types';
 import { InvestmentView, viewInvestment } from './investments';
-import { autoId, hash } from './sources';
+import { autoId, hash, isAutoId } from './sources';
 import type { DueItem } from './schedules';
 
 /**
@@ -30,6 +30,21 @@ export const defaultLink = (): InvestmentLink => ({
   confirmPayout: true,
   confirmInstalments: true,
   autoFrom: '',
+});
+
+/** A DPS is a monthly instalment plan: by its type or by its interest method (people often set only one of the two). */
+export const isDpsInvestment = (i: Pick<Investment, 'type' | 'method'>): boolean =>
+  i.method === 'DPS' || i.type === 'DPS';
+
+/**
+ * A DPS that was never linked to a bank still behaves like a recurring payment: every monthly instalment since the start date
+ * shows up as due (nothing is recorded until the person confirms it). The money is taken from the default account.
+ */
+export const implicitDpsLink = (i: Pick<Investment, 'name' | 'start'>): InvestmentLink => ({
+  ...defaultLink(),
+  autoFrom: i.start,
+  fromStart: true,
+  sourceId: hash(linkKey(i)),
 });
 
 /** The day automatic payments begin: never in the past, so old months already typed by hand are not repeated. */
@@ -70,7 +85,8 @@ export type Step =
 export interface PlanInput {
   investments: Investment[];
   links: Record<string, InvestmentLink>;
-  txs: Pick<Transaction, 'id'>[];
+  /** Existing transactions. With date/type/amount/note the planner also recognises instalments typed by hand. */
+  txs: (Pick<Transaction, 'id'> & Partial<Pick<Transaction, 'date' | 'type' | 'amount' | 'note'>>)[];
   today: string;
   /** Names of accounts that exist, so a deleted account never receives money. */
   accounts: string[];
@@ -82,8 +98,12 @@ export interface PlanInput {
   fmt: (n: number) => string;
   /** Output: matured investments that wait for the user to type the amount the bank paid. */
   payoutDues?: PayoutDue[];
+  /** Account used for DPS instalments when the DPS is not linked to a bank (usually the default account). */
+  fallbackAccount?: string;
   /** Output: DPS instalments that wait for "Paid" (the link asks for confirmation). */
   instalmentDues?: DueItem[];
+  /** Output: the next DPS instalments that wait for "Paid" and are not due yet (next 60 days). */
+  instalmentUpcoming?: DueItem[];
 }
 
 /** A matured investment that waits for "Received" (the user confirms the real amount). */
@@ -188,6 +208,75 @@ export function settlement(i: SettleInput): Settlement {
 
 const MAX_RENEWALS = 12;
 
+/** One DPS instalment that waits for the person (Paid / Skip). */
+const dpsDue = (
+  id: string,
+  sourceId: string,
+  key: string,
+  inv: Investment,
+  date: string,
+  bank: string,
+  note: string,
+): DueItem => ({
+  id,
+  kind: 'dps',
+  sourceId,
+  planKey: `dps:${key}`,
+  name: `${inv.name} instalment`,
+  date,
+  amount: inv.amount,
+  verb: 'Pay',
+  askAmount: false,
+  tx: {
+    id,
+    date,
+    type: 'Investment',
+    account: bank,
+    toAccount: '',
+    category: '',
+    amount: inv.amount,
+    payment: '',
+    note,
+  },
+});
+
+interface HandTyped {
+  date: string;
+  amount: number;
+  used: boolean;
+}
+/** Instalments the person typed by hand for this DPS: an Investment entry that names it (so earlier months are not asked again). */
+function handTyped(txs: PlanInput['txs'], name: string): HandTyped[] {
+  const needle = name.trim().toLowerCase();
+  if (!needle) return [];
+  return txs
+    .filter(
+      (t) =>
+        t.type === 'Investment' &&
+        !isAutoId(t.id) &&
+        !!t.date &&
+        (t.amount ?? 0) > 0 &&
+        (t.note ?? '').toLowerCase().includes(needle),
+    )
+    .map((t) => ({ date: t.date!, amount: t.amount!, used: false }));
+}
+/** Uses up the hand-typed entry closest to `date` (within 15 days, same amount). One entry only ever covers one month. */
+function takeManual(list: HandTyped[], date: string, amount: number): boolean {
+  let best: HandTyped | undefined;
+  let bestGap = 16;
+  for (const m of list) {
+    if (m.used || Math.abs(m.amount - amount) > 0.5) continue;
+    const gap = Math.abs(daysBetween(date, m.date));
+    if (gap < bestGap) {
+      best = m;
+      bestGap = gap;
+    }
+  }
+  if (!best) return false;
+  best.used = true;
+  return true;
+}
+
 export function planInvestmentAutomation(input: PlanInput): Step[] {
   const { today, links, fmt } = input;
   const steps: Step[] = [];
@@ -197,14 +286,22 @@ export function planInvestmentAutomation(input: PlanInput): Step[] {
   for (const inv of input.investments) {
     if (inv.status !== 'Active') continue;
     const key = linkKey(inv);
-    const link = links[key];
-    if (!link?.bank || !input.accounts.includes(link.bank)) continue;
-
-    const bank = link.bank;
+    const dps = isDpsInvestment(inv);
+    const stored = links[key];
+    if (!stored && !dps) continue;
+    const link = stored ?? implicitDpsLink(inv);
+    // Maturity payouts, renewals and closing only happen for an investment the person linked to a bank on purpose.
+    const linkedBank = !!link.bank && input.accounts.includes(link.bank);
+    const fallback =
+      input.fallbackAccount && input.accounts.includes(input.fallbackAccount)
+        ? input.fallbackAccount
+        : (input.accounts[0] ?? '');
+    const bank = linkedBank ? link.bank : dps ? fallback : '';
+    if (!bank) continue;
     const sid = sourceOf(link, key);
     // The same link, with its source id saved so renewals (which change the key) keep the same source.
     const owned: InvestmentLink = { ...link, sourceId: sid };
-    const lumpSum = inv.method !== 'DPS';
+    const lumpSum = !dps;
     const label = `${inv.type} ${inv.name}`;
     // Entries the user deleted are remembered, so they do not come back.
     const blocked = new Set(link.suppressed ?? []);
@@ -250,36 +347,34 @@ export function planInvestmentAutomation(input: PlanInput): Step[] {
         steps.push({ kind: 'link', key, link: { ...owned, openingDone: inv.start } });
       }
     } else if (link.recordPayments) {
-      // DPS: one instalment per month, from the first automatic day up to today.
+      // DPS: one instalment per month, from the first automatic day up to today (and a look ahead for reminders).
+      const manual = handTyped(input.txs, inv.name);
       for (let k = 0; k < inv.tenureMonths; k++) {
         const date = addMonths(inv.start, k);
-        if (date > today) break;
         if (date < link.autoFrom) continue;
         const id = autoId('dps', sid, date);
-        if (link.confirmInstalments) {
-          // Ask first: it shows as due until the user confirms (or skips) it. Nothing is recorded by itself.
-          if (seen.has(id) || blocked.has(id)) continue;
-          const note = `DPS instalment ${k + 1}/${inv.tenureMonths}: ${inv.name}`;
-          input.instalmentDues?.push({
-            id,
-            kind: 'dps',
-            sourceId: sid,
-            planKey: `dps:${key}`,
-            name: `${inv.name} instalment`,
-            date,
-            amount: inv.amount,
-            verb: 'Pay',
-            askAmount: false,
-            tx: entry(id, date, 'Investment', '', inv.amount, note),
-          });
+        const note = `DPS instalment ${k + 1}/${inv.tenureMonths}: ${inv.name}`;
+        if (date > today) {
+          // Not due yet: only remembered so the Due page and the morning reminder can announce it.
+          if (link.confirmInstalments && daysBetween(today, date) <= 60 && !seen.has(id) && !blocked.has(id))
+            input.instalmentUpcoming?.push(dpsDue(id, sid, key, inv, date, bank, note));
+          if (daysBetween(today, date) > 60) break;
           continue;
         }
-        const note = `DPS instalment ${k + 1}/${inv.tenureMonths}: ${inv.name} (auto)`;
-        addTx(entry(id, date, 'Investment', '', inv.amount, note));
+        if (seen.has(id) || blocked.has(id)) continue;
+        // The person already typed this month's instalment by hand: it counts, nothing is asked or created.
+        if (takeManual(manual, date, inv.amount)) continue;
+        if (link.confirmInstalments) {
+          // Ask first: it shows as due until the user confirms (or skips) it. Nothing is recorded by itself.
+          input.instalmentDues?.push(dpsDue(id, sid, key, inv, date, bank, note));
+          continue;
+        }
+        addTx(entry(id, date, 'Investment', '', inv.amount, `${note} (auto)`));
       }
     }
 
     // 2) Money coming OUT at maturity.
+    if (!linkedBank) continue;
     // Maturities before the day the link was made already happened in real life: nothing is recorded for them, an
     // auto-renewing investment is just moved forward to its current cycle. Only maturities from the link day on pay out.
     let cur: Omit<Investment, 'row'> = inv;
@@ -289,7 +384,7 @@ export function planInvestmentAutomation(input: PlanInput): Step[] {
     for (let n = 0; n < MAX_RENEWALS; n++) {
       const view = viewInvestment({ ...cur, row: inv.row }, today, 0);
       if (view.maturity > today) break;
-      const renews = inv.method !== 'DPS' && curLink.renew !== 'None';
+      const renews = !dps && curLink.renew !== 'None';
 
       if (view.maturity < link.autoFrom) {
         if (!renews) break; // matured before it was linked and does not renew: leave it for the user to close

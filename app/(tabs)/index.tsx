@@ -72,7 +72,7 @@ export default function Home() {
   const router = useRouter();
   const go = (p: string) => router.push(p as never);
   const cs = useCatStyle();
-  const { d, isLoading, error, refetch, isRefetching } = useDerived();
+  const { d, isLoading, error, refetch } = useDerived();
   const profiles = useSession((x) => x.profiles);
   const activeId = useSession((x) => x.activeProfileId);
   const activeProfile = profiles.find((p) => p.id === activeId);
@@ -138,8 +138,6 @@ export default function Home() {
           ? `${activeProfile.name}'s money today`
           : 'Here is your money today'
       }
-      onRefresh={() => void refetch()}
-      refreshing={isRefetching}
       action={
         <>
           <ProfileButton />

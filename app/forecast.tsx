@@ -103,7 +103,7 @@ export default function Forecast() {
           buffer={f.buffer}
           warnIndex={warnIndex !== null && warnIndex >= 0 ? warnIndex : null}
         />
-        <View style={{ flexDirection: 'row', gap: 16 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 4 }}>
           <T v="caption" color={c.primary}>
             ━ Expected
           </T>

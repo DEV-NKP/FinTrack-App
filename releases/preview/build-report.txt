@@ -1,0 +1,78 @@
+﻿FinTrack Preview APK Build Report
+================================
+Date: 2026-12-18 11:06 (+07:00)
+Project: F:\Project\FinanceTracker\fintrack-app
+Build type: Local Windows standalone release APK (NOT EAS Cloud, NOT Expo Go, NOT dev server)
+
+Command (android/):
+  gradlew.bat :app:assembleRelease --no-daemon --console=plain
+  (project .env loaded into process env for build; values not printed)
+  CMAKE_VERSION=3.31.6, GRADLE_USER_HOME=D:\OpenCode\temp\gradle
+
+Result:
+  BUILD SUCCESSFUL in 19m 47s
+  717 actionable tasks: 689 executed, 28 up-to-date
+  Gradle exit code: 0
+
+APK:
+  Path: F:\Project\FinanceTracker\fintrack-app\releases\preview\FinTrack-preview.apk
+  Size: 99482264 bytes
+  SHA-256: 79E3208817CEA306F0FB1F8FD5965D8E8DAD0C4E1AC27173B5A9759D8407C9BE
+
+Package/Version (aapt2 badging):
+  package: com.niloypaul.fintrack
+  versionCode: 1
+  versionName: 1.0.0
+
+ABIs / native libs:
+  native-code: 'arm64-v8a' 'armeabi-v7a' 'x86' 'x86_64' (includes arm64-v8a for Infinix Note 30 Pro)
+
+JS bundle:
+  assets/index.android.bundle (present)
+
+Signing (apksigner verify --print-certs):
+  Verified using v1 scheme (JAR signing): false
+  Verified using v2 scheme (APK Signature Scheme v2): true
+  Verified using v3 scheme (APK Signature Scheme v3): false
+  Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+  Verified using v4 scheme (APK Signature Scheme v4): false
+  V2 Signer: CN=Android Debug, OU=Android, O=Unknown, L=Unknown, ST=Unknown, C=US
+  V2 Signer SHA-256: fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c
+  apksigner exit: 0
+
+Zipalign:
+  Verification successful (exit 0)
+
+Manifest/feature confirmations:
+  android.permission.RECORD_AUDIO: PRESENT (aapt2 badging + dumpsys package)
+  android.permission.POST_NOTIFICATIONS: PRESENT (aapt2 badging)
+  Speech recognition <queries> (RecognitionService / com.google.android.googlequicksearchbox): PRESENT in AndroidManifest.xml
+  allowBackup=false: PRESENT in AndroidManifest.xml
+
+Confirmed fixes preserved:
+  - R8 keep rules for WorkManager/Room reflective constructors (WorkDatabase_Impl.<init>, RoomDatabase <init>, ListenableWorker, androidx.work.impl.**)
+  - Corrected AndroidManifest.xml: RECORD_AUDIO allowed, speech recognition queries present, allowBackup="false"
+  - Existing debug keystore/signing preserved (same cert SHA-256 as before)
+  - Existing local.properties preserved (SDK + cmake.dir=D:\Android Studio\Sdk\cmake\3.31.6)
+  - No destructive Expo prebuild; stale backup not restored over working android/
+  - No dependency upgrades, no EAS Cloud, no production keystore regeneration
+
+Runtime validation (Android emulator):
+  Emulator: emulator-5554 (Medium_Phone_API_37.0, sdk_gphone64_x86_64, Android API 37), boot completed
+  Install: adb install -r => Success (exit 0)
+  Launch: adb shell am start -W -n com.niloypaul.fintrack/.MainActivity => Status: ok (cold launch observed)
+  Process after launch: running (pid observed, e.g. 4433 after relaunch)
+  Top resumed activity after relaunch: com.niloypaul.fintrack/.MainActivity
+  UI/render: rendered (uiautomator showed Quick entry / Speak / language controls / save flow; not blank/crash)
+  WorkManager/Room startup crash: NOT observed (WM-WrkMgrInitializer initialized; no FATAL EXCEPTION, no NoSuchMethodException, no WorkDatabase_Impl fatal, no fintrack process death)
+  RN/Hermes/Reanimated startup markers: SoLoader initialized, libhermesvm/libhermestooling loaded, ReactNativeJS: Running "main" observed
+  RECORD_AUDIO permission: present in package; runtime status observed granted=false before grant, granted=true after adb pm grant + relaunch (permission is requestable/present)
+  Fatal exceptions (logcat filter): none for com.niloypaul.fintrack
+
+Physical device (Infinix Note 30 Pro):
+  NOT TESTED (not connected via ADB)
+
+Limitations:
+  - Emulator is x86_64 API 37; confirms startup/JS/render/permission presence but not physical arm64 Infinix Note 30 Pro behavior.
+  - Google OAuth / Google Sheets / offline sync flows were not end-to-end exercised on emulator in this run.
+  - Voice recognition end-to-end depends on device speech services/language packs; permission/module presence was confirmed.

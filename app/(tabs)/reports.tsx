@@ -8,17 +8,18 @@ import { categoryTrend, dayTotals, inPeriod, Period, PeriodKind, periodFor, toCs
 import { useCatStyle } from '@/features/catstyle';
 import { addMonths, daysBetween, parseIso, toIso } from '@/lib/dates';
 import { fmtDate, money, pct } from '@/lib/format';
-import { printReport, sharePdf } from '@/services/reportExport';
+import { downloadPdf, printReport, saveToDevice, sharePdf } from '@/services/reportExport';
+import { forecastOf } from '@/state/forecastFromDerived';
 import { reportHtml } from '@/services/reportHtml';
 import { reportDoc } from '@/domain/statements';
-import { shareXlsx } from '@/services/xlsxExport';
+import { downloadXlsx, shareXlsx } from '@/services/xlsxExport';
 import { useSession } from '@/state/session';
 import { useDerived } from '@/state/derived';
 import { useFormatPrefs, usePrefs } from '@/state/prefs';
 import { space } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 import { AreaChart, BarChart, Donut, Heatmap, Sparkline } from '@/ui/charts';
-import { DateField } from '@/ui/fields';
+import { DateField, SwitchRow } from '@/ui/fields';
 import { IconBadge } from '@/ui/Icon';
 import {
   Amount,
@@ -82,6 +83,7 @@ export default function Reports() {
     to: today,
   });
   const [exportOpen, setExportOpen] = useState(false);
+  const [withForecast, setWithForecast] = useState(true);
   const [busy, setBusy] = useState(false);
 
   const firstDate = useMemo(
@@ -152,12 +154,22 @@ export default function Reports() {
     );
   };
 
-  const html = () => reportHtml({ report: r, fmt, owner, colorOf: cs.color });
+  const html = () =>
+    reportHtml({
+      report: r,
+      fmt,
+      owner,
+      colorOf: cs.color,
+      // The forecast looks ahead from today, so it is added when the report covers a period up to today or later.
+      forecast: withForecast ? forecastOf(d, prefs.forecastBuffer, 90) : null,
+    });
   const fileName = `FinTrack-report-${period.from}_to_${period.to}`;
-  const run = async (job: () => Promise<void>) => {
+  const run = async (job: () => Promise<void | boolean>) => {
     setBusy(true);
     try {
-      await job();
+      const done = await job();
+      if (done === false) return; // folder picker closed: stay on the export sheet
+      if (done === true) toast('Saved to the folder you chose');
       setExportOpen(false);
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Export failed', { tone: 'error' });
@@ -166,6 +178,15 @@ export default function Reports() {
     }
   };
   const exportXlsx = () => run(() => shareXlsx(reportDoc(r, inPeriod(d.txs, period), owner), fileName));
+  const downloadXlsxFile = () =>
+    run(() => downloadXlsx(reportDoc(r, inPeriod(d.txs, period), owner), fileName));
+  const downloadCsv = () =>
+    run(async () => {
+      const file = new File(Paths.cache, `${fileName}.csv`);
+      file.create({ overwrite: true });
+      file.write(toCsv(inPeriod(d.txs, period), d.data.keywords));
+      return saveToDevice(file, `${fileName}.csv`, 'text/csv');
+    });
   const exportCsv = () =>
     run(async () => {
       const file = new File(Paths.cache, `${fileName}.csv`);
@@ -448,10 +469,27 @@ export default function Reports() {
 
       <Sheet visible={exportOpen} onClose={() => setExportOpen(false)} title="Export this report">
         <T muted>{period.label}</T>
+        <Banner
+          tone="info"
+          title="Save or send"
+          body="Download puts the file in a folder you choose (Downloads, Documents...). Share sends it to WhatsApp, email or Drive."
+        />
+        <SwitchRow
+          label="Include 90-day cash forecast"
+          hint="Expected and cautious balance, money coming in and going out"
+          value={withForecast}
+          onChange={setWithForecast}
+        />
         <Button
-          title="Share as PDF (with charts)"
-          icon="file-pdf-box"
+          title="Download PDF"
+          icon="download"
           loading={busy}
+          onPress={() => void run(() => downloadPdf(html(), fileName))}
+        />
+        <Button
+          title="Share PDF"
+          icon="share-variant-outline"
+          variant="soft"
           onPress={() => void run(() => sharePdf(html(), fileName))}
         />
         <Button
@@ -461,21 +499,33 @@ export default function Reports() {
           onPress={() => void run(() => printReport(html()))}
         />
         <Button
-          title="Excel workbook (summary, charts data, transactions)"
+          title="Download Excel workbook"
           icon="microsoft-excel"
           variant="soft"
+          onPress={() => void downloadXlsxFile()}
+        />
+        <Button
+          title="Share Excel workbook"
+          icon="share-variant-outline"
+          variant="ghost"
           onPress={() => void exportXlsx()}
         />
         <Button
-          title="Transactions as CSV"
+          title="Download transactions (CSV)"
           icon="file-delimited-outline"
           variant="soft"
+          onPress={() => void downloadCsv()}
+        />
+        <Button
+          title="Share transactions (CSV)"
+          icon="share-variant-outline"
+          variant="ghost"
           onPress={() => void exportCsv()}
         />
         <Banner
           tone="info"
           title="What is in the PDF"
-          body="Summary, comparison with the previous period, highlights, charts, categories, accounts, biggest expenses and spending habits."
+          body="FinTrack cover page, summary, comparison with the previous period, highlights, charts, categories, accounts, biggest expenses, spending habits and (optionally) a 90-day cash forecast."
         />
       </Sheet>
     </Screen>

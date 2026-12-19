@@ -10,6 +10,7 @@ import { NumberField, SelectField, SwitchRow } from '@/ui/fields';
 import { Banner, Button, Card, T } from '@/ui/primitives';
 
 const NOT_LINKED = 'Not linked';
+const DEFAULT_ACCOUNT = 'My default account';
 const MATURITY_CHOICES: [RenewMode, string][] = [
   ['None', 'Pay into my bank and close it'],
   ['Principal', 'Renew the principal, interest goes to my bank'],
@@ -31,13 +32,72 @@ export function InvestmentLinkFields({
   const names = accounts.map((a) => a.name);
   const linked = !!link.bank;
   const choice = MATURITY_CHOICES.find((c) => c[0] === link.renew)?.[1] ?? MATURITY_CHOICES[0]![1];
+
+  if (isDps)
+    return (
+      <Card style={{ gap: 10 }}>
+        <T v="headline">Monthly instalments</T>
+        <T v="caption" muted>
+          A DPS works like a recurring payment: each month's instalment appears under Due payments on its
+          date, with a reminder. Tap Paid and it is recorded, dated on the due date. Nothing to type by hand.
+        </T>
+        <SwitchRow
+          label="Track every monthly instalment"
+          hint="Turn off only if you want to record the instalments yourself."
+          value={link.recordPayments}
+          onChange={(v) => onChange({ ...link, recordPayments: v })}
+        />
+        {link.recordPayments ? (
+          <>
+            <SelectField
+              label="Instalments are paid from"
+              value={link.bank || DEFAULT_ACCOUNT}
+              options={[DEFAULT_ACCOUNT, ...names]}
+              onChange={(v) => onChange({ ...link, bank: v === DEFAULT_ACCOUNT ? '' : v })}
+            />
+            <SwitchRow
+              label="Ask me before each instalment"
+              hint="Each month shows as due, with a Paid button. Off: it is recorded by itself on the date."
+              value={link.confirmInstalments ?? true}
+              onChange={(v) => onChange({ ...link, confirmInstalments: v })}
+            />
+            <SwitchRow
+              label="Include months since the start date"
+              hint="On: every instalment from the start date shows as due (months you already typed by hand are recognised and skipped). Off: only from today."
+              value={link.fromStart ?? true}
+              onChange={(v) => onChange({ ...link, fromStart: v })}
+            />
+          </>
+        ) : null}
+        {linked ? (
+          <>
+            <SwitchRow
+              label="Return the principal to the bank at maturity"
+              hint="Turn off if the money never left your bank balance in this app"
+              value={link.returnPrincipal}
+              onChange={(v) => onChange({ ...link, returnPrincipal: v })}
+            />
+            <SwitchRow
+              label="Ask me how much the bank paid at maturity"
+              hint="Tax and fees change the amount. It shows as due until you type what you got. Off: an estimate is added automatically."
+              value={link.confirmPayout ?? false}
+              onChange={(v) => onChange({ ...link, confirmPayout: v })}
+            />
+          </>
+        ) : (
+          <T v="caption" muted>
+            Choose the account above to also have the payout recorded when this DPS matures.
+          </T>
+        )}
+      </Card>
+    );
+
   return (
     <Card style={{ gap: 10 }}>
       <T v="headline">Bank account</T>
       <T v="caption" muted>
-        Link a bank so FinTrack keeps its balance right:{' '}
-        {isDps ? 'each monthly instalment leaves the bank' : 'the amount leaves the bank on the start date'},
-        and the payout arrives when this matures.
+        Link a bank so FinTrack keeps its balance right: the amount leaves the bank on the start date, and the
+        payout arrives when this matures.
       </T>
       <SelectField
         label="Bank / account"
@@ -48,31 +108,11 @@ export function InvestmentLinkFields({
       {linked ? (
         <>
           <SwitchRow
-            label={isDps ? 'Take instalments from the bank automatically' : 'Take the amount out of the bank'}
-            hint={
-              isDps
-                ? 'One entry per month, starting from the first day you add it here'
-                : 'Recorded on the start date'
-            }
+            label="Take the amount out of the bank"
+            hint="Recorded on the start date"
             value={link.recordPayments}
             onChange={(v) => onChange({ ...link, recordPayments: v })}
           />
-          {isDps && link.recordPayments ? (
-            <>
-              <SwitchRow
-                label="Ask me before each instalment"
-                hint="Each month shows as due, with a Paid button, until you confirm it. Off: it is recorded by itself on the date."
-                value={link.confirmInstalments ?? false}
-                onChange={(v) => onChange({ ...link, confirmInstalments: v })}
-              />
-              <SwitchRow
-                label="Include earlier months since the start date"
-                hint="Off: only instalments from today on are recorded, because earlier ones may already be in your records."
-                value={link.fromStart ?? false}
-                onChange={(v) => onChange({ ...link, fromStart: v })}
-              />
-            </>
-          ) : null}
           <SwitchRow
             label="Return the principal to the bank at maturity"
             hint="Turn off if the money never left your bank balance in this app"
@@ -85,16 +125,14 @@ export function InvestmentLinkFields({
             value={link.confirmPayout ?? false}
             onChange={(v) => onChange({ ...link, confirmPayout: v })}
           />
-          {!isDps ? (
-            <SelectField
-              label="At maturity"
-              value={choice}
-              options={MATURITY_CHOICES.map((c) => c[1])}
-              onChange={(v) =>
-                onChange({ ...link, renew: MATURITY_CHOICES.find((c) => c[1] === v)?.[0] ?? 'None' })
-              }
-            />
-          ) : null}
+          <SelectField
+            label="At maturity"
+            value={choice}
+            options={MATURITY_CHOICES.map((c) => c[1])}
+            onChange={(v) =>
+              onChange({ ...link, renew: MATURITY_CHOICES.find((c) => c[1] === v)?.[0] ?? 'None' })
+            }
+          />
         </>
       ) : null}
     </Card>

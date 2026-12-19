@@ -24,7 +24,7 @@ export function useInvestmentAutomation(): void {
   const fmt = useFormatPrefs();
   const toast = useToast();
   const qc = useQueryClient();
-  const { add } = useTxActions();
+  const { add, addMany } = useTxActions();
   const running = useRef(false);
   /** How many times each exact plan was tried this session, so a step that keeps failing cannot loop forever. */
   const tries = useRef(new Map<string, number>());
@@ -43,7 +43,7 @@ export function useInvestmentAutomation(): void {
         // Only one phone at a time runs automatic payments for this Sheet.
         let result: Awaited<ReturnType<typeof runInvestmentAutomation>> = { changed: false, messages: [] };
         await withAutomationLock(repo.spreadsheetId, async () => {
-          result = await runInvestmentAutomation(steps, repo, add);
+          result = await runInvestmentAutomation(steps, repo, add, addMany);
         });
         await qc.invalidateQueries({ queryKey: ['data', repo.spreadsheetId] });
         await notifyPayouts(result.messages);

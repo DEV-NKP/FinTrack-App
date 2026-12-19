@@ -14,6 +14,7 @@ import { sinkingFundTotal, viewRecurring } from '@/domain/recurring';
 import { addMonths, daysBetween } from '@/lib/dates';
 import type { AppData } from './data';
 
+const byDate = (a: DueItem, b: DueItem) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name);
 export const shiftMonth = (ym: string, n: number) => addMonths(`${ym}-01`, n).slice(0, 7);
 
 /** Pure: turns the raw Sheet data into everything the screens (and background alerts) need. */
@@ -41,6 +42,7 @@ export function buildDerived(
       daysBetween(t.date, today) >= 0 &&
       daysBetween(t.date, today) <= 14,
   );
+  const fallbackAccount = o.defaultAccount || data.accounts[0]?.name || '';
   // Goal and bill payments: which are due (waiting for Paid), which the app records by itself, which are coming.
   const plans = data.plans ?? {};
   const planned = planSchedules({
@@ -50,11 +52,12 @@ export function buildDerived(
     txIds: new Set(txs.map((t) => t.id)),
     today,
     accounts: data.accounts.map((a) => a.name),
-    fallbackAccount: o.defaultAccount || data.accounts[0]?.name || '',
+    fallbackAccount,
   });
   // Matured investments that wait for the user to type what the bank really paid.
   const payoutDues: PayoutDue[] = [];
   const instalmentDues: DueItem[] = [];
+  const instalmentUpcoming: DueItem[] = [];
   planInvestmentAutomation({
     investments: data.investments,
     links,
@@ -65,13 +68,14 @@ export function buildDerived(
     fmt: String,
     payoutDues,
     instalmentDues,
+    instalmentUpcoming,
+    fallbackAccount,
   });
   // DPS instalments that ask for confirmation join the other due payments (Home card, Due payments page, notification).
   const schedule = {
     ...planned,
-    dues: [...planned.dues, ...instalmentDues].sort(
-      (a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name),
-    ),
+    dues: [...planned.dues, ...instalmentDues].sort(byDate),
+    upcoming: [...planned.upcoming, ...instalmentUpcoming].sort(byDate),
   };
   const loans = data.loans.map((l) => viewLoan(l, today, cfg.dueAlertDays));
   const goals = data.goals.map((g) => viewGoal(g, today));
@@ -96,6 +100,7 @@ export function buildDerived(
     links,
     plans,
     schedule,
+    fallbackAccount,
     payoutDues,
     payouts,
     received,

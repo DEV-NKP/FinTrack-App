@@ -114,7 +114,7 @@ export function DueRow({
           <T v="headline" numberOfLines={1}>
             {item.name}
           </T>
-          <T v="caption" muted numberOfLines={1}>
+          <T v="caption" muted numberOfLines={2}>
             {item.kind === 'goal'
               ? 'Goal saving'
               : item.kind === 'dps'
@@ -293,35 +293,30 @@ export function DuesCard({ d, limit = 3 }: { d: Derived; limit?: number }) {
               </View>
             ))}
             <Divider />
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                paddingVertical: 10,
-                gap: 8,
-              }}
-            >
-              <T v="caption" color={c.textMuted} style={{ flex: 1 }}>
+            {/* Text on its own line, buttons wrap underneath: nothing can be squeezed or pushed out of the card. */}
+            <View style={{ gap: 8, paddingVertical: 10 }}>
+              <T v="caption" color={c.textMuted}>
                 {total} due{outgoing > 0 ? ` · ${Math.round(outgoing).toLocaleString()} to pay` : ''}
               </T>
-              {total > limit ? (
-                <Button
-                  title={`See all ${total}`}
-                  variant="soft"
-                  onPress={() => router.push('/dues' as never)}
-                  style={{ minHeight: 40 }}
-                />
-              ) : null}
-              {bulk.length > 1 ? (
-                <Button
-                  title="Mark fixed ones done"
-                  variant="soft"
-                  onPress={() => void pay(bulk)}
-                  loading={busy}
-                  style={{ minHeight: 40 }}
-                />
-              ) : null}
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {total > limit ? (
+                  <Button
+                    title={`See all ${total}`}
+                    variant="soft"
+                    onPress={() => router.push('/dues' as never)}
+                    style={{ minHeight: 40, paddingHorizontal: 16 }}
+                  />
+                ) : null}
+                {bulk.length > 1 ? (
+                  <Button
+                    title="Mark fixed ones done"
+                    variant="soft"
+                    onPress={() => void pay(bulk)}
+                    loading={busy}
+                    style={{ minHeight: 40, paddingHorizontal: 16 }}
+                  />
+                ) : null}
+              </View>
             </View>
           </Card>
         </>

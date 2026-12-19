@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getFileVersion } from './google/driveFiles';
 import { NetworkError } from './google/sheetsApi';
+import { dirtySince, markClean } from './freshness';
 import { SheetRepository } from './sheet/repository';
 import { readSnapshot, writeSnapshot } from './snapshotStore';
 
@@ -14,15 +15,30 @@ const LEGACY_CACHE = 'fintrack.cache.v1';
  * Loads the Sheet the cheap way: compare Google's change counter with the saved copy and download the full data only when
  * the Sheet changed (or the copy is old). Used by the app and by the background job, so both are fast on big Sheets.
  * Offline, the saved copy is returned.
+ *
+ * The cheap shortcut is NEVER used when this phone wrote to the Sheet since the saved copy was made (see `freshness.ts`), or
+ * when the caller passes `force` (pull-to-refresh): Google's counter can lag behind a write, which used to leave new entries
+ * missing from the lists even though they were already in the Sheet.
  */
-export async function loadSheetData(repo: SheetRepository): Promise<SheetData> {
+export async function loadSheetData(
+  repo: SheetRepository,
+  opts: { force?: boolean } = {},
+): Promise<SheetData> {
   const sheetId = repo.spreadsheetId;
   const snap = await readSnapshot(sheetId);
+  const dirty = await dirtySince(sheetId);
+  const mustDownload = !!opts.force || dirty > 0;
 
   let version = '';
   try {
     version = await getFileVersion(sheetId);
-    if (snap && version && snap.version === version && Date.now() - snap.at < SNAPSHOT_MAX_AGE_MS) {
+    if (
+      !mustDownload &&
+      snap &&
+      version &&
+      snap.version === version &&
+      Date.now() - snap.at < SNAPSHOT_MAX_AGE_MS
+    ) {
       const d = repo.decode(snap.raw); // unchanged since last time: no big download
       d.transactions = await repo.ensureEntryIds(d.transactions);
       return d;
@@ -33,11 +49,13 @@ export async function loadSheetData(repo: SheetRepository): Promise<SheetData> {
   }
 
   try {
+    const startedAt = Date.now();
     const raw = await repo.fetchRaw();
     const d = repo.decode(raw);
     d.transactions = await repo.ensureEntryIds(d.transactions);
     // The counter was read BEFORE the download, so a change made in between is noticed next time.
-    void writeSnapshot(sheetId, { v: 1, version, at: Date.now(), raw });
+    await writeSnapshot(sheetId, { v: 1, version, at: Date.now(), raw });
+    markClean(sheetId, startedAt); // stays dirty if something was written while we were downloading
     return d;
   } catch (e) {
     if (e instanceof NetworkError) {

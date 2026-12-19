@@ -4,7 +4,8 @@ import * as ScreenCapture from 'expo-screen-capture';
 import { useEffect } from 'react';
 import '@/services/backgroundAlerts';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { queryClient, wireQueryClient } from '@/state/queryClient';
 import { LockGate } from '@/hooks/useAppLock';
 import { autoFlush, initQueue } from '@/services/sync/offlineQueue';
 import { getRepo } from '@/state/data';
@@ -27,8 +28,6 @@ import * as SplashScreen from 'expo-splash-screen';
 import { useHydrated } from '@/state/hydrated';
 import { startSettingsSync, useSettingsStatus } from '@/services/settingsSync';
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
-
-const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1 } } });
 
 function Shell() {
   const { c, dark } = useTheme();
@@ -68,6 +67,8 @@ function Shell() {
   useEffect(() => {
     void initQueue();
   }, []);
+  // Coming back to the app (or getting internet back) refreshes the lists by itself.
+  useEffect(() => wireQueryClient(), []);
   useEffect(() => startProfileSync(), []);
   useEffect(() => {
     // The background job also runs automatic payments, reminders and recaps, so it is on by default.

@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import * as Crypto from 'expo-crypto';
 import React, { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { COLOR_CHOICES, ICON_CHOICES } from '@/domain/categoryMeta';
@@ -17,13 +18,25 @@ import { hash } from '@/domain/sources';
 import { AutoEntriesButton, BillPlanFields, GoalPlanFields } from '@/features/PlanFields';
 import { Investment, InvestmentLink, SchedulePlan } from '@/types';
 import { friendlyError } from '@/services/google/errors';
-import { AppData, useRepo, useTable } from '@/state/data';
+import { AppData, useRepo, useTable, useTxActions } from '@/state/data';
 import { useDerived } from '@/state/derived';
 import { useFormatPrefs, usePrefs } from '@/state/prefs';
 import { useTheme } from '@/theme/useTheme';
 import { DateField, NumberField, SelectField, TextField } from '@/ui/fields';
 import { Icon, IconBadge } from '@/ui/Icon';
-import { Banner, Button, Card, Divider, EmptyState, Pill, Row, Screen, Skeleton, T } from '@/ui/primitives';
+import {
+  Banner,
+  Button,
+  Card,
+  Chip,
+  Divider,
+  EmptyState,
+  Pill,
+  Row,
+  Screen,
+  Skeleton,
+  T,
+} from '@/ui/primitives';
 import { Sheet } from '@/ui/sheet';
 import { useToast } from '@/ui/toast';
 
@@ -67,8 +80,10 @@ function Form({
   const rk = RENAME_KIND[cfg.kind];
   const isInvestment = cfg.kind === 'investments';
   const oldLinkKey = isInvestment && row ? linkKey(initial as unknown as Investment) : '';
+  const isDps = isInvestment && (v.method === 'DPS' || v.type === 'DPS');
   const [link, setLink] = useState<InvestmentLink>(
-    () => (isInvestment ? data.links?.[oldLinkKey] : undefined) ?? defaultLink(),
+    // A new DPS starts with every month since its start date, so past instalments show up as due.
+    () => (isInvestment ? data.links?.[oldLinkKey] : undefined) ?? { ...defaultLink(), fromStart: true },
   );
   const [closing, setClosing] = useState(false);
 
@@ -90,28 +105,59 @@ function Form({
     : (data.plans?.[oldPlanKey]?.sourceId ?? '');
   const [icon, setIcon] = useState(cs.icon(oldName || 'x'));
   const [color, setColor] = useState(oldName ? cs.color(oldName) : COLOR_CHOICES[0]!);
-  const set = (k: string, val: unknown) => setV((p) => ({ ...p, [k]: val }));
+  const set = (k: string, val: unknown) =>
+    setV((p) => {
+      const next = { ...p, [k]: val };
+      // A DPS is paid monthly: choosing the type also picks the matching interest method (and back).
+      if (isInvestment && k === 'type') {
+        if (val === 'DPS') next.method = 'DPS';
+        else if (p.method === 'DPS') next.method = 'Simple';
+      }
+      return next;
+    });
   const usage = rk && row ? usageCount(rk, oldName, data.transactions, data.recurring, data.keywords) : 0;
 
-  /** Keeps the bank link in step with the investment (name or start date may have changed). */
+  /**
+   * Keeps the bank link in step with the investment (name or start date may have changed). It is saved BEFORE the row, so the
+   * moment the new DPS shows up in the lists its instalment rules are already in place.
+   */
   const saveInvestmentLink = async () => {
     if (!repo) return;
     const newKey = linkKey({ name: String(v.name ?? ''), start: String(v.start ?? '') });
+    const start = String(v.start ?? '');
+    const old = oldLinkKey ? data.links?.[oldLinkKey] : undefined;
+    // "From the start date" only applies to a DPS. Switching it off again moves the first automatic day to today.
+    const fromStart = isDps && (link.fromStart ?? !old);
+    const autoFrom = fromStart
+      ? start
+      : old?.fromStart && !fromStart
+        ? firstAutoDate(start, todayIso())
+        : link.autoFrom || firstAutoDate(start, todayIso());
     if (oldLinkKey && oldLinkKey !== newKey) await repo.saveInvestmentLink(oldLinkKey, null);
     await repo.saveInvestmentLink(
       newKey,
-      link.bank
+      link.bank || isDps
         ? {
             ...link,
-            autoFrom: link.fromStart
-              ? String(v.start)
-              : link.autoFrom || firstAutoDate(String(v.start), todayIso()),
+            fromStart,
+            autoFrom,
             // Older links have no source id: keep the one their automatic entries already use.
             sourceId: link.sourceId || (oldLinkKey ? hash(oldLinkKey) : newSourceId()),
           }
         : null,
     );
-    await qc.invalidateQueries({ queryKey: ['data', repo.spreadsheetId] });
+  };
+  /** The row could not be saved: put the link back the way it was. */
+  const undoInvestmentLink = async () => {
+    if (!repo) return;
+    const newKey = linkKey({ name: String(v.name ?? ''), start: String(v.start ?? '') });
+    const old = oldLinkKey ? data.links?.[oldLinkKey] : undefined;
+    try {
+      if (newKey !== oldLinkKey) await repo.saveInvestmentLink(newKey, null);
+      if (oldLinkKey) await repo.saveInvestmentLink(oldLinkKey, old ?? null);
+    } catch {
+      /* nothing more to do: the stray setting is harmless and is replaced the next time it is saved */
+    }
   };
 
   /** The plan as it will be saved: new source id, never starts in the past, "by date" amount worked out. */
@@ -163,8 +209,9 @@ function Form({
     setBusy(true);
     const { row: _r, ...item } = v as Vals & { row?: number };
     if (isGoal && planOn) item.monthlyPlan = finalPlan().amount;
+    if (isInvestment) await saveInvestmentLink().catch(() => undefined);
     const ok = row ? await t.update(row, item as never) : await t.add(item as never);
-    if (ok && isInvestment) await saveInvestmentLink();
+    if (!ok && isInvestment) await undoInvestmentLink();
     if (ok && (isGoal || isBill)) await savePaymentPlan();
     if (ok && cfg.kind === 'accounts' && row && oldName !== String(v.name))
       await followAccountRename(oldName, String(v.name));
@@ -354,16 +401,11 @@ function Form({
           isIncome={v.type === 'Income'}
         />
       ) : null}
-      {row && sourceId && (isInvestment ? !!link.bank : planOn) ? (
+      {row && sourceId && (isInvestment ? !!link.bank || isDps : planOn) ? (
         <AutoEntriesButton sourceId={sourceId} name={oldName} transactions={data.transactions} />
       ) : null}
       {isInvestment ? (
-        <InvestmentLinkFields
-          link={link}
-          onChange={setLink}
-          accounts={data.accounts}
-          isDps={v.method === 'DPS' || v.type === 'DPS'}
-        />
+        <InvestmentLinkFields link={link} onChange={setLink} accounts={data.accounts} isDps={isDps} />
       ) : null}
       {cfg.kind === 'categories' ? (
         <>
@@ -441,25 +483,100 @@ function Form({
   );
 }
 
+/**
+ * Makes FinTrack agree with the real bank / wallet balance. The difference is settled in one of three ways, and the balance
+ * on screen changes at once:
+ *  - a correction entry (income when the real balance is higher, expense when lower), optionally with a category;
+ *  - a change to the opening balance (for an old mistake, nothing shows up in reports);
+ *  - a transfer to / from another account (the money simply sits somewhere else).
+ */
+type Settle = 'entry' | 'opening' | 'transfer';
 function Reconcile({
   row,
   name,
   balance,
+  data,
   onClose,
 }: {
   row: number;
   name: string;
   balance: number;
+  data: AppData;
   onClose: () => void;
 }) {
-  const { c } = useTheme();
   const repo = useRepo();
   const qc = useQueryClient();
   const toast = useToast();
   const f = useFormatPrefs();
-  const [actual, setActual] = useState(0);
+  const { add } = useTxActions();
+  const accountsTable = useTable('accounts');
+  const [actual, setActual] = useState(Math.round(balance * 100) / 100);
   const [busy, setBusy] = useState(false);
-  const diff = actual - balance;
+  const [how, setHow] = useState<Settle>('entry');
+  const [category, setCategory] = useState('Auto');
+  const [other, setOther] = useState('');
+  const [note, setNote] = useState('Balance adjustment (reconciled)');
+  const diff = Math.round((actual - balance) * 100) / 100;
+  const same = Math.abs(diff) < 0.005;
+  const others = data.accounts.filter((a) => a.name !== name).map((a) => a.name);
+  const cats = data.categories.filter((x) => x.type === (diff > 0 ? 'Income' : 'Expense')).map((x) => x.name);
+  const money0 = (n: number) =>
+    `${Math.round(Math.abs(n) * 100) / 100} ${f.currencySymbol}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
+  const save = async () => {
+    if (!repo) return;
+    setBusy(true);
+    try {
+      if (!same) {
+        if (how === 'entry') {
+          await add({
+            id: Crypto.randomUUID(),
+            date: todayIso(),
+            type: diff > 0 ? 'Income' : 'Expense',
+            account: name,
+            toAccount: '',
+            category: category === 'Auto' ? '' : category,
+            amount: Math.abs(diff),
+            payment: '',
+            note: note.trim() || 'Balance adjustment (reconciled)',
+          });
+        } else if (how === 'transfer') {
+          if (!other) throw new Error('Choose the other account first.');
+          await add({
+            id: Crypto.randomUUID(),
+            date: todayIso(),
+            type: 'Transfer',
+            // More money here = it came from the other account; less = it went there.
+            account: diff > 0 ? other : name,
+            toAccount: diff > 0 ? name : other,
+            category: '',
+            amount: Math.abs(diff),
+            payment: '',
+            note: note.trim() || 'Balance adjustment (reconciled)',
+          });
+        } else {
+          const acc = data.accounts.find((a) => a.row === row);
+          if (!acc) throw new Error('Account not found.');
+          const ok = await accountsTable.update(row, {
+            name: acc.name,
+            type: acc.type,
+            opening: Math.round((acc.opening + diff) * 100) / 100,
+          });
+          if (!ok) throw new Error('Could not change the opening balance.');
+        }
+      }
+      // The reconciliation date and the real balance are also kept on the Accounts sheet.
+      await repo.reconcileAccount(row, actual, todayIso());
+      await qc.invalidateQueries({ queryKey: ['data', repo.spreadsheetId] });
+      toast(same ? 'Balance confirmed' : `${name} now shows ${money0(actual)}`);
+      onClose();
+    } catch (e) {
+      toast(friendlyError(e).message, { tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <>
       <T muted>
@@ -471,33 +588,68 @@ function Reconcile({
       </T>
       <NumberField label="Actual balance" value={actual} onChange={setActual} />
       <Banner
-        tone={Math.abs(diff) < 1 ? 'good' : 'warn'}
+        tone={same ? 'good' : 'warn'}
         title={
-          Math.abs(diff) < 1
-            ? 'They match'
-            : `Difference: ${Math.round(diff).toLocaleString()} ${f.currencySymbol}`
+          same ? 'They match' : `${diff > 0 ? 'FinTrack is short by' : 'FinTrack is over by'} ${money0(diff)}`
         }
         body={
-          Math.abs(diff) < 1
+          same
             ? undefined
-            : 'If something is missing, add that transaction so the Sheet agrees with reality.'
+            : 'Choose how to settle the difference. The balance in FinTrack then becomes the real one.'
         }
       />
+      {!same ? (
+        <>
+          <SelectField
+            label="Settle the difference as"
+            value={
+              how === 'entry'
+                ? diff > 0
+                  ? 'Income entry'
+                  : 'Expense entry'
+                : how === 'transfer'
+                  ? 'Transfer from / to another account'
+                  : 'Change the opening balance'
+            }
+            options={[
+              diff > 0 ? 'Income entry' : 'Expense entry',
+              'Transfer from / to another account',
+              'Change the opening balance',
+            ]}
+            onChange={(v) =>
+              setHow(v.endsWith('entry') ? 'entry' : v.startsWith('Transfer') ? 'transfer' : 'opening')
+            }
+          />
+          {how === 'entry' ? (
+            <SelectField
+              label="Category"
+              value={category}
+              options={['Auto', ...cats]}
+              onChange={setCategory}
+            />
+          ) : null}
+          {how === 'transfer' ? (
+            <SelectField
+              label={diff > 0 ? 'The money came from' : 'The money went to'}
+              value={other || 'Choose account'}
+              options={others}
+              onChange={setOther}
+            />
+          ) : null}
+          {how !== 'opening' ? <TextField label="Note" value={note} onChangeText={setNote} /> : null}
+          <T v="caption" muted>
+            {how === 'entry'
+              ? `Adds a ${diff > 0 ? 'income' : 'expense'} of ${money0(diff)} dated today, so reports show it too.`
+              : how === 'transfer'
+                ? 'Moves the difference between the two accounts. Your total money stays the same.'
+                : 'Use this for an old mistake. Nothing is added to reports or spending.'}
+          </T>
+        </>
+      ) : null}
       <Button
-        title="Save reconciliation"
+        title={same ? 'Confirm balance' : 'Update balance'}
         loading={busy}
-        onPress={() => {
-          setBusy(true);
-          void repo!
-            .reconcileAccount(row, actual, todayIso())
-            .then(() => {
-              void qc.invalidateQueries({ queryKey: ['data', repo!.spreadsheetId] });
-              toast('Reconciliation saved to the Accounts sheet');
-              onClose();
-            })
-            .catch((e: unknown) => toast(friendlyError(e).message, { tone: 'error' }))
-            .finally(() => setBusy(false));
-        }}
+        onPress={() => void save()}
       />
     </>
   );
@@ -565,6 +717,13 @@ export default function EntityScreen() {
                   <View style={{ alignItems: 'flex-end', gap: 4 }}>
                     {r.right ? <T v="headline">{r.right}</T> : null}
                     {r.pill ? <Pill label={r.pill} tone={r.tone ?? 'info'} /> : null}
+                    {cfg.kind === 'accounts' ? (
+                      <Chip
+                        label="Reconcile"
+                        icon="scale-balance"
+                        onPress={() => setRec({ row: r.row, name: String((r.item as Vals).name) })}
+                      />
+                    ) : null}
                   </View>
                 }
                 rightSub={r.rightSub}
@@ -607,6 +766,7 @@ export default function EntityScreen() {
             row={rec.row}
             name={rec.name}
             balance={d.balances[rec.name] ?? 0}
+            data={d.data}
             onClose={() => setRec(null)}
           />
         ) : null}

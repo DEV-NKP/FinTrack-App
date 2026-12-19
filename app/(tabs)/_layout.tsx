@@ -1,3 +1,4 @@
+import * as Haptics from 'expo-haptics';
 import { Tabs, useRouter } from 'expo-router';
 import { Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -68,6 +69,13 @@ export default function TabsLayout() {
           accessibilityRole="button"
           accessibilityLabel="Add transaction"
           onPress={() => router.push('/add')}
+          // Press and hold: straight into voice entry (it starts listening by itself).
+          onLongPress={() => {
+            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined);
+            router.push('/quick?voice=1' as never);
+          }}
+          delayLongPress={350}
+          accessibilityHint="Press and hold to add by voice"
           style={{
             position: 'absolute',
             right: 20,

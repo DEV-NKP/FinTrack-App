@@ -12,6 +12,7 @@ import {
   ViewStyle,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useRefresh } from '@/hooks/useRefresh';
 import { KeyboardAvoid, KScrollView } from '@/lib/keyboard';
 import { money, MoneyOpts } from '@/lib/format';
 import { useFormatPrefs, usePrefs } from '@/state/prefs';
@@ -142,7 +143,8 @@ export function Button({
           backgroundColor: bg,
           borderRadius: radius.lg,
           minHeight: big ? 64 : 48,
-          paddingHorizontal: space.xl,
+          // Comfortable but not wide: several buttons can share a row without their labels being squeezed.
+          paddingHorizontal: space.lg,
           alignItems: 'center',
           justifyContent: 'center',
           flexDirection: 'row',
@@ -157,7 +159,7 @@ export function Button({
       ) : (
         <>
           {icon ? <Icon name={icon} size={big ? 26 : 20} color={fg} /> : null}
-          <T v={big ? 'title' : 'headline'} color={fg}>
+          <T v={big ? 'title' : 'headline'} color={fg} style={{ flexShrink: 1, textAlign: 'center' }}>
             {title}
           </T>
         </>
@@ -234,10 +236,11 @@ export function Chip({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 6,
+        maxWidth: '100%',
       }}
     >
       {icon ? <Icon name={icon} size={16} color={fg} /> : null}
-      <T v="caption" color={fg}>
+      <T v="caption" color={fg} style={{ flexShrink: 1 }}>
         {label}
       </T>
     </Pressable>
@@ -440,6 +443,10 @@ export function Screen({
   const { c, pad } = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  // Every page can be pulled down to refresh (like Facebook or Gmail). A page may bring its own `onRefresh`.
+  const auto = useRefresh();
+  const pull = onRefresh ?? (() => void auto.refresh());
+  const pulling = onRefresh ? !!refreshing : auto.refreshing;
   const inTabs = (useSegments()[0] as string | undefined) === '(tabs)';
   // Room under the content: tab bar + floating button on tab pages, otherwise just the phone's navigation bar.
   const bottomPad = inTabs ? 150 + insets.bottom : 40 + insets.bottom;
@@ -484,15 +491,13 @@ export function Screen({
               paddingBottom: bottomPad,
             }}
             refreshControl={
-              onRefresh ? (
-                <RefreshControl
-                  refreshing={!!refreshing}
-                  onRefresh={onRefresh}
-                  tintColor={c.primary}
-                  colors={[c.primary]}
-                  progressBackgroundColor={c.surface}
-                />
-              ) : undefined
+              <RefreshControl
+                refreshing={pulling}
+                onRefresh={pull}
+                tintColor={c.primary}
+                colors={[c.primary]}
+                progressBackgroundColor={c.surface}
+              />
             }
           >
             {children}

@@ -1,0 +1,35 @@
+﻿FinTrack Preview APK - Crash/Feature Analysis
+=============================================
+
+Date: 2026-12-18
+Project: F:\Project\FinanceTracker\fintrack-app
+APK: releases\preview\FinTrack-preview.apk (com.niloypaul.fintrack 1.0.0 / 1)
+
+1) PREVIOUS CRASH (confirmed)
+- Symptom: APK installed, but crashed immediately on launch before React Native rendered (emulator-5554, sdk_gphone64_x86_64, Android API 37).
+- Evidence (logcat): RuntimeException Unable to get provider androidx.startup.InitializationProvider -> NoSuchMethodException: androidx.work.impl.WorkDatabase_Impl.<init> [] at WorkManagerInitializer.create(); process died (SIG 9).
+- Classification: Android startup crash (WorkManager/AndroidX Startup/Room init). Not JS bundle, not Hermes/Reanimated load failure, not Google auth, not blank screen.
+- Root cause: R8/full-mode stripped reflective no-arg constructor for Room-generated WorkManager DB class (WorkDatabase_Impl) used by WorkManager 2.10.5 / Room 2.6.1.
+- Fix (kept): R8 keep rules in android/app/proguard-rules.pro for WorkDatabase_Impl <init>(), RoomDatabase <init>(), ListenableWorker <init>(Context,WorkerParameters), keep/dontwarn androidx.work.impl.**. No dependency/source/.env/keystore changes.
+
+2) MICROPHONE / FEATURE REGRESSION (confirmed)
+- Symptom: microphone/voice feature broken; RECORD_AUDIO permission missing in APK.
+- Root cause: stale generated android/ vs app.json. Stale manifest removed RECORD_AUDIO, set allowBackup=true, and lacked Android 11+ speech recognition <queries> (RecognitionService / com.google.android.googlequicksearchbox). app.json already declared RECORD_AUDIO + expo-speech-recognition plugin + allowBackup=false.
+- Fix (kept, no destructive prebuild): restored known-good android project, reapplied only confirmed fixes: AndroidManifest.xml now allows RECORD_AUDIO, includes speech <queries>, sets allowBackup="false"; kept local.properties (CMake 3.31.6) and existing debug keystore/signing. Prebuild-generated attempt was discarded after CMake/Ninja native compile failure.
+
+3) THIS BUILD - RUNTIME VERIFICATION (emulator, PASS for tested scope)
+- Build: local Windows Gradle :app:assembleRelease --no-daemon --console=plain => BUILD SUCCESSFUL (exit 0). APK signed (apksigner v2, same debug cert SHA-256), zipaligned, package/version correct, ABIs include arm64-v8a/armeabi-v7a/x86/x86_64, JS bundle present.
+- Device: emulator-5554 (Medium_Phone_API_37.0, sdk_gphone64_x86_64, Android 17/API 37), booted.
+- Install: adb install -r => Success (exit 0).
+- Launch: adb shell am start -W -n com.niloypaul.fintrack/.MainActivity => Status ok (TotalTime ~2363ms first, ~1580ms relaunch).
+- Process/UI: app process stayed running (pid observed 4433 after relaunch); topResumedActivity=com.niloypaul.fintrack/.MainActivity; UI rendered (Quick entry screen, Speak/Auto/English/Bangla controls visible via uiautomator) - not blank, not crashed.
+- Crash check: no FATAL EXCEPTION, no AndroidRuntime fatal for fintrack, no NoSuchMethodException, no WorkDatabase_Impl fatal, no fintrack process death in captured logcat.
+- Startup markers: WM-WrkMgrInitializer "Initializing WorkManager with default configuration"; SoLoader initialized; libhermesvm + libhermestooling loaded; ReactNativeJS "Running \"main\"".
+- Microphone permission: RECORD_AUDIO present in APK manifest (aapt2) and dumpsys package. Runtime state: granted=false before grant; granted=true after `adb pm grant` + relaunch. Permission is present/requestable (fix confirmed). Voice UI control ("Speak") rendered.
+- No JS fatal errors observed in filtered logcat.
+
+4) NOT TESTED / LIMITS
+- Physical Infinix Note 30 Pro: NOT CONNECTED / NOT TESTED.
+- Emulator is x86_64 API 37 (not physical arm64 device behavior).
+- Google OAuth, Google Sheets, offline sync, and end-to-end speech recognition (actual mic capture/transcription) not fully exercised; speech depends on device Google speech services/language packs.
+- Build uses existing debug signing (preview/sideload), not Play Store release signing.

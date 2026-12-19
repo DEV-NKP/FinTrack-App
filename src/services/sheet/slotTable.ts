@@ -135,6 +135,33 @@ export class SlotTable<T extends { row: number }> {
     this.raw.set(row, this.codec.encode(item));
     return row;
   }
+  /** Adds several rows with ONE read and ONE write (instead of three requests per row): used when many entries are saved together. */
+  async addMany(items: Omit<T, 'row'>[]): Promise<number[]> {
+    if (!items.length) return [];
+    const [s0] = this.def.writeSegments[0]!;
+    const c = colName(this.first + s0);
+    const [col] = await this.api.batchGet(this.id, [
+      `${this.def.tab}!${c}${this.def.firstRow}:${c}${this.def.lastRow}`,
+    ]);
+    const used = col ?? [];
+    const rows: number[] = [];
+    for (let i = 0; i < this.def.lastRow - this.def.firstRow + 1 && rows.length < items.length; i++) {
+      const v = used[i]?.[0];
+      if (v === undefined || v === '' || v === null) rows.push(this.def.firstRow + i);
+    }
+    if (rows.length < items.length) throw new TableFullError(this.def.tab);
+    const data = rows.flatMap((row, n) => {
+      const values = this.codec.encode(items[n]!);
+      const ranges = this.segRanges(row);
+      return this.def.writeSegments.map(([s, e], i) => ({
+        range: ranges[i]!,
+        values: [values.slice(s, e + 1)],
+      }));
+    });
+    await this.api.batchUpdate(this.id, data);
+    rows.forEach((row, n) => this.raw.set(row, this.codec.encode(items[n]!)));
+    return rows;
+  }
   async update(row: number, item: Omit<T, 'row'>, opts: { force?: boolean } = {}): Promise<void> {
     if (!opts.force) await this.assertUnchanged(row);
     await this.write(row, item);

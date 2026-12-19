@@ -182,7 +182,9 @@ export default function Profiles() {
                 setNewName(p.name);
               }}
             />
-            <View style={{ flexDirection: 'row', gap: 8, paddingBottom: 10, paddingLeft: 52 }}>
+            <View
+              style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingBottom: 10, paddingLeft: 52 }}
+            >
               <Button
                 title="Rename"
                 variant="soft"
@@ -190,7 +192,7 @@ export default function Profiles() {
                   setRename(p);
                   setNewName(p.name);
                 }}
-                style={{ flex: 1, minHeight: 40 }}
+                style={{ flexGrow: 1, flexBasis: 110, minHeight: 40 }}
               />
               <Button
                 title="Open Sheet"
@@ -200,7 +202,7 @@ export default function Profiles() {
                     p.url || `https://docs.google.com/spreadsheets/d/${p.spreadsheetId}/edit`,
                   )
                 }
-                style={{ flex: 1, minHeight: 40 }}
+                style={{ flexGrow: 1, flexBasis: 110, minHeight: 40 }}
               />
               {s.profiles.length > 1 ? (
                 <Button

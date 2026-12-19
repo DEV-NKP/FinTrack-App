@@ -80,10 +80,29 @@ export async function enqueue(op: Distributive<QueueOp>, sheetId?: string): Prom
   await persist();
 }
 
+/** Several changes at once (for example 12 DPS instalments): saved to the phone in one go. */
+export async function enqueueMany(ops: Distributive<QueueOp>[], sheetId?: string): Promise<void> {
+  if (!ops.length) return;
+  const at = Date.now();
+  const full = ops.map(
+    (op, i) =>
+      ({
+        ...op,
+        opId: `${at}-${i}-${Math.random().toString(36).slice(2, 8)}`,
+        at,
+        ...(sheetId ? { sheetId } : null),
+      }) as QueueOp,
+  );
+  state = { ...state, pending: [...state.pending, ...full] };
+  await persist();
+}
+
 const opId = (op: QueueOp): string => ('txId' in op ? op.txId : op.tx.id);
 
 /** Column index of the Entry ID inside the transactions range (A..L). */
 const ENTRY_ID_COL = 11;
+/** Most new entries written in one request. */
+const MAX_BATCH = 100;
 
 async function apply(repo: SheetRepository, op: QueueOp): Promise<void> {
   // Only the Entry ID column is read (not the whole table), so this stays fast on big Sheets.
@@ -114,8 +133,28 @@ export async function flush(repo: SheetRepository): Promise<void> {
       const op = state.pending.find((o) => isMine(o, repo.spreadsheetId));
       if (!op) break;
       try {
-        await apply(repo, op);
-        state = { ...state, pending: state.pending.filter((o) => o !== op) };
+        if (op.kind === 'tx.add') {
+          // A run of new entries is written together: one read and one write, not three requests for each.
+          const group: QueueOp[] = [];
+          for (const o of state.pending) {
+            if (!isMine(o, repo.spreadsheetId)) continue;
+            if (o.kind !== 'tx.add' || group.length >= MAX_BATCH) break;
+            group.push(o);
+          }
+          const known = await repo.transactions.keyRows(ENTRY_ID_COL);
+          const seen = new Set<string>();
+          const fresh: NewTransaction[] = [];
+          for (const o of group) {
+            if (o.kind !== 'tx.add' || known.has(o.tx.id) || seen.has(o.tx.id)) continue; // already in the Sheet: replay
+            seen.add(o.tx.id);
+            fresh.push(o.tx);
+          }
+          await repo.transactions.addMany(fresh);
+          state = { ...state, pending: state.pending.filter((o) => !group.includes(o)) };
+        } else {
+          await apply(repo, op);
+          state = { ...state, pending: state.pending.filter((o) => o !== op) };
+        }
       } catch (e) {
         if (e instanceof ConflictError)
           state = { pending: state.pending.filter((o) => o !== op), conflicts: [...state.conflicts, op] };

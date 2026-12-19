@@ -1,10 +1,11 @@
 import * as Crypto from 'expo-crypto';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, TextInput, View } from 'react-native';
 import { NlDraft, parseEntries } from '@/domain/nlEntry';
+import type { TxType } from '@/types';
 import { fmtDate } from '@/lib/format';
-import { startVoice, VoiceLang, voiceAvailable, voiceText } from '@/lib/voice';
+import { getVoiceLang, setVoiceLang, startVoice, VoiceLang, voiceAvailable, voiceText } from '@/lib/voice';
 import { useTxActions } from '@/state/data';
 import { useDerived } from '@/state/derived';
 import { nlContextOf } from '@/state/nlContext';
@@ -31,8 +32,11 @@ const EXAMPLES = [
   'yesterday salary 85k city bank',
   'tea 20, rickshaw 40, lunch 250',
   'রিকশা ৫০ ক্যাশ',
+  'বেতন পেয়েছি ৫০০০০',
+  'invest 10000 in DPS',
   'transfer 5000 from city bank to bkash',
 ];
+const TYPES: TxType[] = ['Expense', 'Income', 'Transfer', 'Investment'];
 const TYPE_ICON: Record<NlDraft['type'], string> = {
   Expense: 'arrow-up-circle-outline',
   Income: 'arrow-down-circle-outline',
@@ -50,9 +54,14 @@ export default function QuickEntry() {
   const toast = useToast();
   const prefs = usePrefs();
   const { d, isLoading } = useDerived();
-  const { add } = useTxActions();
+  const { addMany } = useTxActions();
   const [text, setText] = useState('');
-  const [lang, setLang] = useState<VoiceLang>('en-US');
+  const { voice } = useLocalSearchParams<{ voice?: string }>();
+  // Bangla by default; the last choice is remembered.
+  const [lang, setLang] = useState<VoiceLang>('bn-BD');
+  const [langReady, setLangReady] = useState(false);
+  const [overrides, setOverrides] = useState<Record<string, TxType>>({});
+  const started = useRef(false);
   const [listening, setListening] = useState(false);
   const [voiceNote, setVoiceNote] = useState('');
   const [needSettings, setNeedSettings] = useState(false);
@@ -61,24 +70,33 @@ export default function QuickEntry() {
   /** What was already in the box when listening started; the spoken words are added after it. */
   const before = useRef('');
   useEffect(() => () => stop.current?.(), []);
+  useEffect(() => {
+    void getVoiceLang().then((l) => {
+      setLang(l);
+      setLangReady(true);
+    });
+  }, []);
 
   const drafts = useMemo(
     () => (d && text.trim() ? parseEntries(text, nlContextOf(d, prefs)) : []),
     [d, text, prefs],
   );
-  if (isLoading || !d)
-    return (
-      <Screen title="Quick entry" back={() => router.back()}>
-        <Skeleton h={160} />
-      </Screen>
-    );
+  const words = d
+    ? [
+        ...d.data.accounts.map((a) => a.name),
+        ...d.data.categories.map((x) => x.name),
+        ...d.data.payments.map((p) => p.name),
+      ]
+    : [];
 
-  const ready = drafts.filter((x) => x.complete);
-  const words = [
-    ...d.data.accounts.map((a) => a.name),
-    ...d.data.categories.map((x) => x.name),
-    ...d.data.payments.map((p) => p.name),
-  ];
+  const pickLang = (l: VoiceLang) => {
+    if (listening) {
+      stop.current?.();
+      setListening(false);
+    }
+    setLang(l);
+    setVoiceLang(l);
+  };
 
   const toggleVoice = async () => {
     if (listening) {
@@ -101,11 +119,40 @@ export default function QuickEntry() {
     });
   };
 
+  // Opened with a long-press on + : start listening at once, nothing to tap.
+  useEffect(() => {
+    if (voice === '1' && d && langReady && !started.current) {
+      started.current = true;
+      void toggleVoice();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [d, voice, langReady]);
+
+  if (isLoading || !d)
+    return (
+      <Screen title="Quick entry" back={() => router.back()}>
+        <Skeleton h={160} />
+      </Screen>
+    );
+
+  const shown = drafts.map((x, i) => {
+    const t = overrides[`${i}|${x.raw}`];
+    if (!t || t === x.type) return x;
+    const needsTwo = t === 'Transfer' && !x.toAccount;
+    return {
+      ...x,
+      type: t,
+      category: '',
+      complete: x.complete && !needsTwo,
+      warnings: needsTwo ? [...x.warnings, 'Transfers need two accounts: tap Edit details.'] : x.warnings,
+    };
+  });
+  const ready = shown.filter((x) => x.complete);
   const saveAll = async () => {
     setSaving(true);
     try {
-      for (const x of ready) {
-        await add({
+      await addMany(
+        ready.map((x) => ({
           id: Crypto.randomUUID(),
           date: x.date,
           type: x.type,
@@ -115,10 +162,12 @@ export default function QuickEntry() {
           amount: x.amount,
           payment: x.payment,
           note: x.note,
-        });
-      }
+        })),
+      );
       toast(ready.length === 1 ? 'Saved' : `${ready.length} transactions saved`);
       setText('');
+      setOverrides({});
+      if (voice === '1') router.back(); // opened by voice: done, back to where you were
     } finally {
       setSaving(false);
     }
@@ -160,9 +209,9 @@ export default function QuickEntry() {
             padding: space.md,
           }}
         />
-        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-          <Chip label="English" selected={lang === 'en-US'} onPress={() => setLang('en-US')} />
-          <Chip label="বাংলা" selected={lang === 'bn-BD'} onPress={() => setLang('bn-BD')} />
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+          <Chip label="বাংলা" selected={lang === 'bn-BD'} onPress={() => pickLang('bn-BD')} />
+          <Chip label="English" selected={lang === 'en-US'} onPress={() => pickLang('en-US')} />
           <View style={{ flex: 1 }} />
           <Button
             title={listening ? 'Stop' : 'Speak'}
@@ -179,6 +228,12 @@ export default function QuickEntry() {
             variant="soft"
             onPress={() => void Linking.openSettings()}
           />
+        ) : null}
+        {listening ? (
+          <T v="caption" color={c.primary}>
+            Listening… say it, then pause for a few seconds, or tap Stop. Bangla mode understands English
+            words too.
+          </T>
         ) : null}
         {voiceNote ? (
           <T v="caption" color={c.warn}>
@@ -208,9 +263,9 @@ export default function QuickEntry() {
         </>
       ) : (
         <>
-          <SectionTitle>{`${drafts.length} ${drafts.length === 1 ? 'entry' : 'entries'} found`}</SectionTitle>
+          <SectionTitle>{`${shown.length} ${shown.length === 1 ? 'entry' : 'entries'} found`}</SectionTitle>
           <Card style={{ paddingVertical: 2 }}>
-            {drafts.map((x, i) => (
+            {shown.map((x, i) => (
               <View key={`${i}-${x.raw}`}>
                 {i ? <Divider /> : null}
                 <View style={{ gap: 6, paddingVertical: 10 }}>
@@ -247,6 +302,17 @@ export default function QuickEntry() {
                       {w}
                     </T>
                   ))}
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                    {TYPES.map((t) => (
+                      <Chip
+                        key={t}
+                        label={t}
+                        selected={x.type === t}
+                        color={t === 'Income' ? c.income : t === 'Expense' ? c.expense : undefined}
+                        onPress={() => setOverrides((o) => ({ ...o, [`${i}|${x.raw}`]: t }))}
+                      />
+                    ))}
+                  </View>
                   <Button
                     title="Edit details"
                     variant="ghost"
@@ -266,7 +332,7 @@ export default function QuickEntry() {
             loading={saving}
             disabled={!ready.length}
           />
-          {drafts.length > ready.length ? (
+          {shown.length > ready.length ? (
             <T v="caption" muted>
               Entries without an amount are skipped.
             </T>

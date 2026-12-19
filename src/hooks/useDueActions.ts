@@ -14,7 +14,7 @@ export function useDueActions() {
   const repo = useRepo();
   const qc = useQueryClient();
   const toast = useToast();
-  const { add, rememberDeleted } = useTxActions();
+  const { add, addMany, rememberDeletedMany } = useTxActions();
   const [busy, setBusy] = useState(false);
 
   const refresh = () =>
@@ -32,7 +32,7 @@ export function useDueActions() {
             ? { ...item, amount: actual.amount, tx: { ...item.tx, amount: actual.amount, date: actual.date } }
             : item;
         items = items.map(paid);
-        for (const item of items) await add(item.tx);
+        await addMany(items.map((item) => item.tx));
         const perGoal = new Map<number, { item: DueItem; total: number }>();
         for (const item of items) {
           if (!item.goal) continue;
@@ -52,7 +52,7 @@ export function useDueActions() {
         setBusy(false);
       }
     },
-    [repo, add, busy, toast], // eslint-disable-line react-hooks/exhaustive-deps
+    [repo, addMany, busy, toast], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   /** "Received": the user typed what the bank paid for a matured investment. */
@@ -76,10 +76,13 @@ export function useDueActions() {
   /** "Not this time": the date is remembered so it does not show as due again. */
   const skip = useCallback(
     async (items: DueItem[]) => {
-      for (const item of items) await rememberDeleted(item.id, true);
+      await rememberDeletedMany(
+        items.map((item) => item.id),
+        true,
+      );
       toast(items.length === 1 ? 'Skipped' : `${items.length} payments skipped`);
     },
-    [rememberDeleted, toast],
+    [rememberDeletedMany, toast],
   );
 
   /** Hide the "goal reached" message for good. */

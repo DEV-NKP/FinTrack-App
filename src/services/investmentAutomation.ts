@@ -69,6 +69,7 @@ export function dueSteps(d: Derived, fmt: FormatPrefs): AutoStep[] {
     txs: d.txs,
     today: d.today,
     accounts: d.data.accounts.map((a) => a.name),
+    fallbackAccount: d.fallbackAccount,
     interestCategory: interestCategory(d),
     feeCategory: feeCategory(d),
     fmt: (n) => money(n, { ...fmt, hideAmounts: false, decimals: 0 }),
@@ -97,14 +98,27 @@ export async function runInvestmentAutomation(
   steps: AutoStep[],
   repo: SheetRepository,
   addTransaction: (tx: NewTransaction) => Promise<void>,
+  /** When given, a run of new entries is saved together (one request instead of several per entry). */
+  addMany?: (txs: NewTransaction[]) => Promise<void>,
 ): Promise<AutomationResult> {
   const messages: string[] = [];
+  let waiting: NewTransaction[] = [];
+  const saveWaiting = async () => {
+    const txs = waiting;
+    waiting = [];
+    if (!txs.length) return;
+    if (addMany) await addMany(txs);
+    else for (const tx of txs) await addTransaction(tx);
+  };
   for (const step of steps) {
     if (step.kind === 'tx') {
-      await addTransaction(step.tx);
+      waiting.push(step.tx);
       const message = 'message' in step ? step.message : undefined;
       if (message && !messages.includes(message)) messages.push(message);
-    } else if (step.kind === 'dedupe') {
+      continue;
+    }
+    await saveWaiting(); // the entries come first, then the row / goal they belong to
+    if (step.kind === 'dedupe') {
       for (const row of step.remove) await repo.transactions.remove(row, { force: true });
     } else if (step.kind === 'goalSaved') {
       const { row: _row, ...goal } = step.goal;
@@ -120,6 +134,7 @@ export async function runInvestmentAutomation(
       await repo.saveInvestmentLink(step.key, step.link);
     }
   }
+  await saveWaiting();
   return { changed: steps.length > 0, messages };
 }
 

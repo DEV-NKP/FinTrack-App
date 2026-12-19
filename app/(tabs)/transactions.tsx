@@ -21,7 +21,7 @@ const PAGE_DAYS = 40;
 export default function Transactions() {
   const { c } = useTheme();
   const router = useRouter();
-  const { d, isLoading, refetch, isRefetching } = useDerived();
+  const { d, isLoading } = useDerived();
   const params = useLocalSearchParams<{ cat?: string; from?: string; to?: string }>();
   const ym = useUi((s) => s.ym);
   const { remove } = useTxActions();
@@ -71,8 +71,6 @@ export default function Transactions() {
     <Screen
       title="Activity"
       subtitle={params.cat ? `Filtered: ${params.cat}` : undefined}
-      onRefresh={() => void refetch()}
-      refreshing={isRefetching}
       back={ranged ? () => router.setParams({ cat: undefined, from: undefined, to: undefined }) : undefined}
     >
       <SyncBanner />

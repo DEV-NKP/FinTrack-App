@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import React from 'react';
+import React, { useState } from 'react';
 import { View } from 'react-native';
 import { DueRow, GoalReached, PayoutDueRow } from '@/features/DuesCard';
 import { fmtDate } from '@/lib/format';
@@ -24,6 +24,7 @@ export default function Dues() {
   const router = useRouter();
   const { d, isLoading } = useDerived();
   const { pay, skip, celebrated, receivePayout, busy } = useDueActions();
+  const [confirmSkip, setConfirmSkip] = useState(false);
   if (isLoading || !d)
     return (
       <Screen title="Due payments" back={() => router.back()}>
@@ -88,6 +89,34 @@ export default function Dues() {
                 loading={busy}
               />
             ) : null}
+            {dues.length > 1 ? (
+              confirmSkip ? (
+                <>
+                  <Banner
+                    tone="warn"
+                    title={`Skip all ${dues.length} payments?`}
+                    body="Nothing is recorded for them and they will not be asked again. Use this for months you already paid and noted by hand."
+                  />
+                  <Button
+                    title="Yes, skip them all"
+                    variant="danger"
+                    loading={busy}
+                    onPress={() => {
+                      setConfirmSkip(false);
+                      void skip(dues);
+                    }}
+                  />
+                  <Button title="Keep them" variant="ghost" onPress={() => setConfirmSkip(false)} />
+                </>
+              ) : (
+                <Button
+                  title={`Skip all ${dues.length}`}
+                  icon="skip-next-outline"
+                  variant="soft"
+                  onPress={() => setConfirmSkip(true)}
+                />
+              )
+            ) : null}
           </Card>
         </>
       ) : (
@@ -119,7 +148,7 @@ export default function Dues() {
       <Banner
         tone="info"
         title="Want a payment to appear here?"
-        body="Open a goal or a recurring item and switch on Track payments. Turn off Ask me first to have them recorded automatically instead."
+        body="Open a goal or a recurring item and switch on Track payments. A DPS is tracked automatically: its monthly instalments appear here on their due dates. Turn off Ask me first to have them recorded automatically instead."
       />
     </Screen>
   );

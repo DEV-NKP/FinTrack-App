@@ -35,6 +35,79 @@ export interface NlDraft {
 
 const addDays = (iso: string, n: number): string => toIso(new Date(parseIso(iso).getTime() + n * 86_400_000));
 
+/**
+ * Spoken Bangla amounts: "পাঁচশো" = 500, "দুই হাজার পাঁচশো" = 2500, "দেড় হাজার" = 1500, "এক লাখ" = 100000.
+ * Covers 1-20, the round tens and the multipliers (শ / হাজার / লাখ / কোটি). Other numbers are normally written as digits by
+ * the speech recogniser. Everything else in the sentence is left untouched.
+ */
+const BN_SMALL: Record<string, number> = {
+  এক: 1,
+  দুই: 2,
+  দুটি: 2,
+  দুটো: 2,
+  তিন: 3,
+  চার: 4,
+  পাঁচ: 5,
+  ছয়: 6,
+  সাত: 7,
+  আট: 8,
+  নয়: 9,
+  দশ: 10,
+  এগারো: 11,
+  বারো: 12,
+  তেরো: 13,
+  চৌদ্দ: 14,
+  পনেরো: 15,
+  ষোলো: 16,
+  সতেরো: 17,
+  আঠারো: 18,
+  উনিশ: 19,
+  ঊনিশ: 19,
+  বিশ: 20,
+  ত্রিশ: 30,
+  চল্লিশ: 40,
+  পঞ্চাশ: 50,
+  ষাট: 60,
+  সত্তর: 70,
+  আশি: 80,
+  নব্বই: 90,
+};
+const BN_MULT: Record<string, number> = { হাজার: 1000, লাখ: 100000, লক্ষ: 100000, কোটি: 10000000 };
+const BN_HUNDRED = /^(শো|শ|শত)$/;
+export function bnWordsToDigits(input: string): string {
+  const small = Object.keys(BN_SMALL)
+    .sort((a, b) => b.length - a.length)
+    .join('|');
+  const mult = Object.keys(BN_MULT).join('|');
+  // one number phrase: words / glued forms like পাঁচশো, separated by spaces
+  const tok = `(?:দেড়|আড়াই|${small}|${mult}|শো|শত|শ)`;
+  const phrase = new RegExp(
+    `(?:^|(?<=[\\s,;]))((?:${small}|দেড়|আড়াই)(?:শো|শত|শ)?(?:\\s*(?:${tok}))*|(?:${mult}))(?=$|[\\s,;])`,
+    'gu',
+  );
+  return input.replace(phrase, (m) => {
+    const words = m.match(new RegExp(`দেড়|আড়াই|${small}|${mult}|শো|শত|শ`, 'gu')) ?? [];
+    let total = 0;
+    let cur = 0;
+    let any = false;
+    for (const w of words) {
+      if (w === 'দেড়') cur = 1.5;
+      else if (w === 'আড়াই') cur = 2.5;
+      else if (w in BN_SMALL) {
+        cur += BN_SMALL[w]!;
+        any = true;
+      } else if (BN_HUNDRED.test(w)) cur = (cur || 1) * 100;
+      else if (w in BN_MULT) {
+        total += (cur || 1) * BN_MULT[w]!;
+        cur = 0;
+        any = true;
+      }
+    }
+    if (!any && !cur) return m;
+    return ` ${Math.round(total + cur)} `;
+  });
+}
+
 const BN_DIGITS = '০১২৩৪৫৬৭৮৯';
 export const toAsciiDigits = (s: string): string => s.replace(/[০-৯]/g, (d) => String(BN_DIGITS.indexOf(d)));
 
@@ -107,11 +180,11 @@ const WEEKDAYS: Record<string, number> = {
 
 /** Words that decide the type of the entry. */
 const INCOME_WORDS =
-  /\b(salary|income|received|receive|earned|earning|bonus|refund|interest|profit|commission|cashback|got paid|payout|dividend|rent received|freelance|payment received)\b|বেতন|পেলাম|পেয়েছি|আয়|বোনাস|সুদ|মুনাফা|রিফান্ড/i;
+  /\b(salary|income|received|receive|earned|earning|bonus|refund|interest|profit|commission|cashback|got paid|payout|dividend|rent received|freelance|payment received|credited|credit received|allowance|pocket money|pension|stipend)\b|বেতন|সেলারি|পেলাম|পেয়েছি|পাইলাম|পাইছি|পেয়ে|আয়|ইনকাম|বোনাস|সুদ|মুনাফা|লাভ|রিফান্ড|কমিশন|ক্যাশব্যাক|এসেছে|এসেছে|আসছে|জমা পেয়েছি|রিসিভ|ভাতা|পেনশন|উপার্জন|রোজগার/i;
 const TRANSFER_WORDS =
-  /\b(transfer|transferred|moved|move|top ?up|cash ?in|cash ?out|withdraw|withdrew|deposit)\b|ট্রান্সফার|ক্যাশ ?আউট|ক্যাশ ?ইন|উত্তোলন|জমা/i;
+  /\b(transfer|transferred|moved|move|top ?up|cash ?in|cash ?out|withdraw|withdrew|deposit|deposited|atm)\b|ট্রান্সফার|ক্যাশ ?আউট|ক্যাশ ?ইন|উত্তোলন|জমা দিলাম|জমা করলাম|জমা|তুলেছি|তুললাম|এটিএম|সরিয়েছি|পাঠিয়েছি নিজের/i;
 const INVEST_WORDS =
-  /\b(fdr|dps|invest|invested|sanchayapatra|sanchaypatra|mutual fund|stock|shares?)\b|বিনিয়োগ|ডিপিএস|এফডিআর|সঞ্চয়পত্র/i;
+  /\b(fdr|dps|invest|invested|investment|sanchayapatra|sanchaypatra|savings certificate|mutual fund|stock|stocks|shares?|bond|bonds|gold|sip)\b|বিনিয়োগ|ইনভেস্ট|ডিপিএস|এফডিআর|সঞ্চয়পত্র|সঞ্চয়|শেয়ার|স্টক|মিউচুয়াল ফান্ড|বন্ড|স্বর্ণ|সোনা কিনলাম/i;
 
 /** Built-in word -> category-name hints. The first category whose name contains one of the `names` is used. */
 const CATEGORY_HINTS: { words: RegExp; names: string[]; type: 'Expense' | 'Income' }[] = [
@@ -417,7 +490,7 @@ const PAYMENT_ALIASES: [RegExp, string][] = [
 
 export function parseEntry(raw: string, ctx: NlContext): NlDraft {
   const warnings: string[] = [];
-  const { date, rest: afterDate } = extractDate(toAsciiDigits(raw), ctx.today);
+  const { date, rest: afterDate } = extractDate(bnWordsToDigits(toAsciiDigits(raw)), ctx.today);
   const { amount, rest: afterAmount } = extractAmount(afterDate);
   let text = ` ${afterAmount} `;
   const lower = text.toLowerCase();
@@ -444,7 +517,7 @@ export function parseEntry(raw: string, ctx: NlContext): NlDraft {
   let toAccount = '';
   if (accountHits.length) {
     const t0 = ` ${afterAmount.toLowerCase()} `;
-    const idxTo = t0.search(/\s(to|into|এ|তে)\s/);
+    const idxTo = t0.search(/\s(to|into|এ|তে|এর|কে)\s/);
     if (type === 'Transfer' && accountHits.length >= 2) {
       const first = accountHits[0]!;
       const second = accountHits[1]!;
@@ -455,7 +528,13 @@ export function parseEntry(raw: string, ctx: NlContext): NlDraft {
     } else account = accountHits[0]!.name;
   }
   if (type === 'Transfer' && !toAccount) {
-    type = INCOME_WORDS.test(lower) ? 'Income' : /\b(deposit|cash ?in)\b/.test(lower) ? 'Income' : 'Expense';
+    type = INCOME_WORDS.test(lower)
+      ? 'Income'
+      : INVEST_WORDS.test(lower)
+        ? 'Investment'
+        : /\b(deposit|cash ?in)\b/.test(lower)
+          ? 'Income'
+          : 'Expense';
     if (type === 'Expense' && /\b(withdraw|cash ?out)\b/.test(lower))
       warnings.push(
         'Looks like a withdrawal. Name both accounts to record a transfer, e.g. "withdraw 2000 from city bank to cash".',

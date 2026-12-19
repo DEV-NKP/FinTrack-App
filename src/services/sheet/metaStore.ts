@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { TAB } from '@/schema/sheetSchema';
+import { markDirty } from '../freshness';
 import { sheetsApi } from '../google/sheetsApi';
 
 /**
@@ -13,6 +14,8 @@ const LAST_ROW = 305;
 const range = `${TAB.App}!A${FIRST_ROW}:B${LAST_ROW}`;
 const localKey = (sheetId: string) => `fintrack.meta.v1.${sheetId}`;
 const oldLocalKey = (sheetId: string) => `fintrack.links.v1.${sheetId}`;
+/** Settings and the automation lock are not data the lists show: writing them must not force a full download. */
+const isQuiet = (key: string): boolean => key.startsWith('settings:') || key.startsWith('lock:');
 const PREFIXES = ['invlink:', 'goal:', 'bill:', 'settings:', 'lock:'];
 
 export type MetaMap = Record<string, string>;
@@ -69,6 +72,8 @@ export async function loadMeta(sheetId: string): Promise<MetaMap> {
 
 /** Saves (or, when `json` is null, removes) one entry. The phone copy is always updated; the Sheet copy is best effort. */
 export async function saveMeta(sheetId: string, key: string, json: string | null): Promise<void> {
+  const quiet = isQuiet(key);
+  if (!quiet) markDirty(sheetId); // the saved copy no longer matches (also when only the phone copy of the setting changed)
   const local = await readLocal(sheetId);
   if (json === null) delete local[key];
   else local[key] = json;
@@ -78,14 +83,18 @@ export async function saveMeta(sheetId: string, key: string, json: string | null
   if (!remote) return;
   const row = remote.rowOf.get(key);
   if (json === null) {
-    if (row) await sheetsApi.batchClear(sheetId, [`${TAB.App}!A${row}:B${row}`]);
+    if (row) await sheetsApi.batchClear(sheetId, [`${TAB.App}!A${row}:B${row}`], { quiet });
     return;
   }
   const target = row ?? remote.firstFree;
   if (target > LAST_ROW) return; // no room in _App; the phone copy still works
-  await sheetsApi.batchUpdate(sheetId, [
-    { range: `${TAB.App}!A${target}:B${target}`, values: [[key, json]] },
-  ]);
+  await sheetsApi.batchUpdate(
+    sheetId,
+    [{ range: `${TAB.App}!A${target}:B${target}`, values: [[key, json]] }],
+    {
+      quiet,
+    },
+  );
 }
 
 /** Reads one entry straight from the Sheet (never from the phone copy). Null when missing or unreadable. */
@@ -99,13 +108,17 @@ export async function writeRemoteValue(sheetId: string, key: string, json: strin
   if (!remote) return false;
   const row = remote.rowOf.get(key);
   if (json === null) {
-    if (row) await sheetsApi.batchClear(sheetId, [`${TAB.App}!A${row}:B${row}`]);
+    if (row) await sheetsApi.batchClear(sheetId, [`${TAB.App}!A${row}:B${row}`], { quiet: isQuiet(key) });
     return true;
   }
   const target = row ?? remote.firstFree;
   if (target > LAST_ROW) return false;
-  await sheetsApi.batchUpdate(sheetId, [
-    { range: `${TAB.App}!A${target}:B${target}`, values: [[key, json]] },
-  ]);
+  await sheetsApi.batchUpdate(
+    sheetId,
+    [{ range: `${TAB.App}!A${target}:B${target}`, values: [[key, json]] }],
+    {
+      quiet: isQuiet(key),
+    },
+  );
   return true;
 }

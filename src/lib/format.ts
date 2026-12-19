@@ -70,8 +70,21 @@ export const fmtDay = (iso: string): string => {
   const d = new Date(iso + 'T00:00:00Z');
   return `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getUTCDay()]}, ${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]}`;
 };
-export const relativeDays = (n: number): string =>
-  n === 0 ? 'today' : n === 1 ? 'tomorrow' : n < 0 ? `${-n}d ago` : `in ${n}d`;
+/** "today", "tomorrow", "3d ago", "in 5d"; long gaps read as weeks, months or years ("2y 3m ago") so they never overflow a row. */
+export const relativeDays = (n: number): string => {
+  if (n === 0) return 'today';
+  if (n === 1) return 'tomorrow';
+  const a = Math.abs(n);
+  const span =
+    a < 14
+      ? `${a}d`
+      : a < 60
+        ? `${Math.round(a / 7)}w`
+        : a < 365
+          ? `${Math.round(a / 30.4)}m`
+          : `${Math.floor(a / 365)}y ${Math.round((a % 365) / 30.4) % 12}m`.replace(/ 0m$/, '');
+  return n < 0 ? `${span} ago` : `in ${span}`;
+};
 
 /** Fiscal year helpers. startMonth: 1-12 (Bangladesh = 7, July). Returns the fiscal year label start year. */
 export function fiscalRange(

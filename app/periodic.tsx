@@ -105,12 +105,12 @@ export default function Periodic() {
                 </T>
                 <T v="caption">Hold {money(r.setAsideNow ?? 0, f)} now</T>
               </View>
-              <View style={{ flexDirection: 'row', gap: 8 }}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 <Button
                   title="Park money"
                   icon="bank-transfer"
                   variant="soft"
-                  style={{ flex: 1 }}
+                  style={{ flexGrow: 1, flexBasis: 120 }}
                   disabled={!savings}
                   onPress={() => park(r.name, r.setAsideNow ?? r.monthlyEq, from)}
                 />
@@ -118,7 +118,7 @@ export default function Periodic() {
                   title="Log payment"
                   icon="cash-minus"
                   variant="soft"
-                  style={{ flex: 1 }}
+                  style={{ flexGrow: 1, flexBasis: 120 }}
                   onPress={() =>
                     go(
                       `/add?type=Expense&amount=${r.amount}&note=${encodeURIComponent(r.name)}&account=${encodeURIComponent(r.account)}&category=${encodeURIComponent(r.category)}`,

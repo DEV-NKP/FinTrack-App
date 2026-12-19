@@ -1,5 +1,6 @@
 import { InvestmentLink, SchedulePlan } from '@/types';
-import { sourceOf } from './investmentLinks';
+import type { Investment } from '@/types';
+import { implicitDpsLink, isDpsInvestment, linkKey, sourceOf } from './investmentLinks';
 import { parseAutoId } from './sources';
 
 /**
@@ -20,7 +21,13 @@ const toggle = (list: string[] | undefined, id: string, on: boolean): string[] =
 };
 
 /** Returns the updated data and what to save, or `change: null` when the id is not an automatic one (or its source is gone). */
-export function suppressId(data: Owned, txId: string, on: boolean): { data: Owned; change: Change | null } {
+export function suppressId(
+  data: Owned,
+  txId: string,
+  on: boolean,
+  /** Needed to skip a DPS instalment when the DPS has no saved link yet (it is tracked without one). */
+  investments: Investment[] = [],
+): { data: Owned; change: Change | null } {
   const parsed = parseAutoId(txId);
   if (!parsed) return { data, change: null };
 
@@ -35,8 +42,15 @@ export function suppressId(data: Owned, txId: string, on: boolean): { data: Owne
     };
   }
 
-  const found = Object.entries(data.links).find(([key, link]) => sourceOf(link, key) === parsed.sourceId);
-  if (!found) return { data, change: null };
+  let found = Object.entries(data.links).find(([key, link]) => sourceOf(link, key) === parsed.sourceId);
+  if (!found) {
+    // A DPS that was never linked: its tracking settings are created now, the first time something is skipped.
+    const inv = investments.find(
+      (i) => isDpsInvestment(i) && implicitDpsLink(i).sourceId === parsed.sourceId,
+    );
+    if (!inv) return { data, change: null };
+    found = [linkKey(inv), implicitDpsLink(inv)];
+  }
   const [key, link] = found;
   const value = { ...link, sourceId: parsed.sourceId, suppressed: toggle(link.suppressed, txId, on) };
   return { data: { ...data, links: { ...data.links, [key]: value } }, change: { kind: 'link', key, value } };
